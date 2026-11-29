@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isFullAccessRole, isOwnerRole, keepOwnerRoleAsIs, mayChangeOwnerRole, permissionCheck } from '../src/auth/fullAccess.ts'
+import { exemptCardMode } from '../src/pages/hr/exemptRules.ts'
 
 test('the Owner and the Admin under their spellings, and nobody else', () => {
   for (const name of ['Owner', 'Admin', 'owner', 'ADMIN', 'Administrator', 'System Admin', 'SystemAdmin', ' Owner ']) {
@@ -74,4 +75,28 @@ test('the same four names as the API and the database', () => {
   }
   const names = /"Owner", "Admin", "Administrator", "SystemAdmin"/.test(source)
   assert.equal(names, true, 'FullAccessRoles.cs no longer names Owner, Admin, Administrator, SystemAdmin: change src/auth/fullAccess.ts with it')
+})
+
+test('the pages of scripts 124 and 125 follow full access: the rebuild button and the exempt card, with no code listed', () => {
+  // The Owner signed in with no ticked row: /me lists none of ROSTER_REBUILD, EMP_EXEMPT_SET, EMP_VIEW, ATTENDANCE_VIEW
+  const owner = permissionCheck({ fullAccess: true, permissions: [] })
+  for (const code of ['ROSTER_REBUILD', 'EMP_EXEMPT_SET', 'EMP_VIEW', 'ATTENDANCE_VIEW', 'WORKFLOW_CONFIGURE']) {
+    assert.equal(owner(code), true, code)
+  }
+  assert.equal(exemptCardMode(owner('EMP_EXEMPT_SET'), false), 'edit')
+  const plain = permissionCheck({ fullAccess: false, permissions: ['EMP_VIEW'] })
+  assert.equal(exemptCardMode(plain('EMP_EXEMPT_SET'), false), 'hidden')
+  assert.equal(exemptCardMode(plain('EMP_EXEMPT_SET'), true), 'readOnly')
+
+  // ... and the pages ask the permission check, never a role name (which would leave a role spelt "Administrator" out)
+  const here = dirname(fileURLToPath(import.meta.url))
+  const roster = readFileSync(resolve(here, '../src/pages/attendance/RosterPage.tsx'), 'utf8')
+  const card = readFileSync(resolve(here, '../src/pages/hr/ExemptCard.tsx'), 'utf8')
+  const profile = readFileSync(resolve(here, '../src/pages/hr/EmployeeProfilePage.tsx'), 'utf8')
+  assert.match(roster, /const canRebuild = hasPermission\(PERMISSIONS\.rosterRebuild\)/)
+  assert.match(card, /hasPermission\(PERMISSION\.EMP_EXEMPT_SET\)/)
+  assert.match(profile, /hasPermission\(PERMISSION\.EMP_EXEMPT_SET\)/)
+  for (const source of [roster, card, profile]) {
+    assert.doesNotMatch(source, /roles[^\n]*\b(includes|some)\([^\n]*'(Owner|Admin)'/)
+  }
 })

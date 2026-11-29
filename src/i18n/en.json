@@ -4249,6 +4249,9 @@
       "enabledHint": "When on, a run is posted right after the Owner approves it. A problem with SIS never stops the approval.",
       "address": "SIS address",
       "addressHint": "Leave blank to use {{url}}.",
+      "sameServerHint": "This server reaches SIS on this same computer (127.0.0.1), under the address's own name.",
+      "database": "SIS database key",
+      "databaseHint": "Only for one of the extra databases of SIS's testing site: the key its link names. Leave blank for production and for the testing site's main database.",
       "company": "SIS company",
       "companyHint": "Its id or its code, as SIS shows it.",
       "category": "Expense category",
@@ -4269,7 +4272,8 @@
       "savedBy": "Last changed by {{by}}, {{when}}.",
       "confirmTitle": "Turn on the SIS link?",
       "confirmBody": "From now on, each payroll run the Owner approves is posted to the expenses of the SIS at {{url}}.",
-      "confirm": "Turn it on"
+      "confirm": "Turn it on",
+      "signInRefused": "SIS refused the saved SIS user's password ({{when}}). Nothing signs in to SIS with it until the SIS user, or these settings, are saved again: check the e-mail and password in SIS first (5 wrong passwords in a row lock the SIS account for 15 minutes)."
     },
     "user": {
       "title": "SIS user",

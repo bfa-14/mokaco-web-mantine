@@ -20,6 +20,7 @@ interface LinkForm {
   paymentType: SisPaymentType
   dateRule: SisDateRule
   defaultSisBranchId: string | null
+  databaseKey: string
 }
 
 function formOf(view: SisLinkView): LinkForm {
@@ -31,6 +32,7 @@ function formOf(view: SisLinkView): LinkForm {
     paymentType: view.paymentType,
     dateRule: view.dateRule,
     defaultSisBranchId: view.defaultSisBranchId == null ? null : String(view.defaultSisBranchId),
+    databaseKey: view.databaseKey ?? '',
   }
 }
 
@@ -113,7 +115,7 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
   const [confirmOn, setConfirmOn] = useState(false)
 
   /* The value is read NOW: by the time React runs an updater, the event no longer points at its input (trap 23). */
-  const text = (field: 'baseUrl' | 'companyRef' | 'categoryName') => (event: { currentTarget: { value: string } }) => {
+  const text = (field: 'baseUrl' | 'companyRef' | 'categoryName' | 'databaseKey') => (event: { currentTarget: { value: string } }) => {
     const value = event.currentTarget.value
     setForm((current) => ({ ...current, [field]: value }))
   }
@@ -135,6 +137,7 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
         dateRule: form.dateRule,
         defaultSisBranchId: defaultId,
         defaultSisBranchName: defaultName,
+        databaseKey: form.databaseKey.trim() || null,
       })
       notifications.show({ message: answer.message, color: 'green' })
       onSaved()
@@ -159,7 +162,19 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
         </span>
       }
     >
-      {view.problem && <div className="alert alert--warning gw-check">{view.problem}</div>}
+      {/* A password SIS refused is said in the page's own words (5 wrong passwords in a row lock the SIS account);
+          anything else that stops the link comes as the server wrote it. */}
+      {view.signInRefusedAtUtc ? (
+        <div className="alert alert--warning gw-check" role="alert">
+          {t('sis.link.signInRefused', { when: stamp(view.signInRefusedAtUtc) })}
+        </div>
+      ) : (
+        view.problem && (
+          <div className="alert alert--warning gw-check" dir="auto">
+            {view.problem}
+          </div>
+        )
+      )}
       <SettingRows>
         <SettingRow
           label={t('sis.link.enabled')}
@@ -177,10 +192,22 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
         />
         <SettingRow
           label={t('sis.link.address')}
-          hint={t('sis.link.addressHint', { url: view.defaultUrl })}
+          hint={
+            view.sameServer
+              ? `${t('sis.link.addressHint', { url: view.defaultUrl })} ${t('sis.link.sameServerHint')}`
+              : t('sis.link.addressHint', { url: view.defaultUrl })
+          }
           htmlFor="sis-address"
           control={
             <TextInput id="sis-address" value={form.baseUrl} onChange={text('baseUrl')} placeholder={view.defaultUrl} autoComplete="off" w={300} />
+          }
+        />
+        <SettingRow
+          label={t('sis.link.database')}
+          hint={t('sis.link.databaseHint')}
+          htmlFor="sis-database"
+          control={
+            <TextInput id="sis-database" value={form.databaseKey} onChange={text('databaseKey')} autoComplete="off" w={300} dir="ltr" />
           }
         />
         <SettingRow

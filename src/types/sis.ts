@@ -34,6 +34,12 @@ export interface SisLinkView {
   /** What stops the link from signing in to SIS, in a sentence; null when nothing does. */
   problem: string | null
   branches: SisBranchMapRow[]
+  /** One of the extra databases of SIS's testing site (sent as X-SIS-Database); null = none (production, the main one). */
+  databaseKey: string | null
+  /** This server reaches SIS on the same computer (127.0.0.1) under the SIS address's own name (the server's Sis:SameServer). */
+  sameServer: boolean
+  /** SIS refused the saved password then: nothing signs in to SIS with it until the SIS user or these settings are saved again. */
+  signInRefusedAtUtc: string | null
 }
 
 export interface SisLinkSavePayload {
@@ -45,6 +51,8 @@ export interface SisLinkSavePayload {
   dateRule: SisDateRule
   defaultSisBranchId: number | null
   defaultSisBranchName: string | null
+  /** Blank = none. */
+  databaseKey: string | null
 }
 
 /** A branch of SIS, as the SIS user sees it. */
