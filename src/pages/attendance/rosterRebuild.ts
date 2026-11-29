@@ -208,6 +208,20 @@ export function shiftChoices(
   return list
 }
 
+/**
+ * Whether a person picked, for a one-punch day, a shift that runs past midnight other than the server's proposal. The
+ * preview counted the next morning's punches against the proposal; once a night is saved, a punch early the next
+ * morning counts with that night (attendance.fn_AttributedWorkDate), so the page says so under the picker and the
+ * result may then name those two days as "to check".
+ */
+export function nightPicked(day: RosterRebuildDay, picks: RebuildPicks, shifts: readonly RosterRebuildShift[]): boolean {
+  if (!day.needsConfirm) return false
+  const pick = pickOf(day, picks)
+  const proposal = day.newIsRestDay ? REST : String(day.newShiftId ?? '')
+  if (pick === REST || pick === proposal) return false
+  return shiftChoices(shifts, day.branchId, day.newShiftId).some((s) => String(s.shiftId) === pick && s.crossesMidnight)
+}
+
 /** The branches whose month still has a roster request waiting: the rebuild is refused until it is withdrawn. */
 export function blockingRequests(branches: readonly RosterRebuildBranch[]): RosterRebuildBranch[] {
   return branches.filter((b) => b.openRequestId != null)

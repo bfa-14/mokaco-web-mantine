@@ -28,7 +28,10 @@ function node(dict: Dict, path: string): Dict {
   return at as Dict
 }
 
-/** The counted sentences of the shift and roster work, the bookings list's count, and what "No salary, attendance or roster" removed. */
+/**
+ * The counted sentences of the shift and roster work, the bookings list's count, what "No salary, attendance or roster"
+ * removed, and the roster rebuilt from attendance (its preview, confirmation and result).
+ */
 const COUNTED = [
   'attendance.shiftsPage.notify.takenBackDays',
   'attendance.shiftsPage.changeLog.daysNotRederived',
@@ -39,6 +42,23 @@ const COUNTED = [
   'hr.exempt.removedDays',
   'hr.exempt.requestsClosed',
   'hr.exempt.removedPayslips',
+  'attendance.rosterRebuild.punches',
+  'attendance.rosterRebuild.summary.people',
+  'attendance.rosterRebuild.summary.changed',
+  'attendance.rosterRebuild.summary.confirm',
+  'attendance.rosterRebuild.summary.working',
+  'attendance.rosterRebuild.summary.rest',
+  'attendance.rosterRebuild.summary.absences',
+  'attendance.rosterRebuild.person.changes',
+  'attendance.rosterRebuild.person.confirm',
+  'attendance.rosterRebuild.person.absences',
+  'attendance.rosterRebuild.confirm.body',
+  'attendance.rosterRebuild.done.changed',
+  'attendance.rosterRebuild.done.approved',
+  'attendance.rosterRebuild.done.excused',
+  'attendance.rosterRebuild.done.lateLeft',
+  'attendance.rosterRebuild.done.missing',
+  'attendance.rosterRebuild.done.toCheck',
 ]
 
 test('every counted sentence has its two English forms and its six Arabic forms', () => {

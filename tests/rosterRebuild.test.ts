@@ -15,6 +15,7 @@ import {
   dayKey,
   daysOf,
   defaultRebuildMonth,
+  nightPicked,
   notRebuiltFrom,
   pickOf,
   plannedOf,
@@ -130,6 +131,24 @@ test('the picker offers the branch\'s shifts, and the proposal when it is not on
   assert.deepEqual(shiftChoices(shifts, 1, 1).map((s) => s.shiftId), [1])
   assert.deepEqual(shiftChoices(shifts, 1, 3).map((s) => [s.shiftId, s.branchId]), [[1, 1], [3, 1]])
   assert.deepEqual(shiftChoices(shifts, 1, null).map((s) => s.shiftId), [1])
+})
+
+test('picking a night other than the proposal for a one-punch day is named under the picker, nothing else is', () => {
+  const shifts: RosterRebuildShift[] = [
+    { branchId: 1, shiftId: 1, name: 'Morning', startTime: '08:00:00', endTime: '16:00:00', crossesMidnight: false, source: 'Staffing' },
+    { branchId: 1, shiftId: 2, name: 'Evening', startTime: '15:00:00', endTime: '23:00:00', crossesMidnight: false, source: 'Staffing' },
+    { branchId: 1, shiftId: 3, name: 'Night', startTime: '22:00:00', endTime: '06:00:00', crossesMidnight: true, source: 'Staffing' },
+    { branchId: 2, shiftId: 4, name: 'Other night', startTime: '23:00:00', endTime: '07:00:00', crossesMidnight: true, source: 'Roster' },
+  ]
+  const key = dayKey(onePunch)
+  assert.equal(nightPicked(onePunch, {}, shifts), false)                       // the proposal (the evening)
+  assert.equal(nightPicked(onePunch, { [key]: '3' }, shifts), true)            // a night picked by the person
+  assert.equal(nightPicked(onePunch, { [key]: '1' }, shifts), false)           // a day shift
+  assert.equal(nightPicked(onePunch, { [key]: REST }, shifts), false)          // a rest day
+  assert.equal(nightPicked(onePunch, { [key]: '4' }, shifts), false)           // another branch's night is not offered
+  const nightProposed = day({ workDate: '2026-11-09', punchCount: 1, newShiftId: 3, reason: 'OnePunch', needsConfirm: true })
+  assert.equal(nightPicked(nightProposed, {}, shifts), false)                  // the proposal itself already counted its morning
+  assert.equal(nightPicked(otherShift, { [dayKey(otherShift)]: '3' }, shifts), false)   // only one-punch days have a picker
 })
 
 test('a branch whose month waits for approval blocks the rebuild', () => {

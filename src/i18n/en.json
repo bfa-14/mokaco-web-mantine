@@ -1622,6 +1622,7 @@
       "punches_one": "{{count}} punch",
       "punches_other": "{{count}} punches",
       "pickLabel": "Shift on {{day}}",
+      "nightPick": "This shift runs past midnight: once saved, a punch early the next morning counts with this night, not with the next day.",
       "person": {
         "line": "Working days {{wb}} → {{wa}} · Rest days {{rb}} → {{ra}}",
         "changes_one": "{{count}} change",
@@ -1678,6 +1679,7 @@
         "lateLeft_other": "{{count}} late arrivals, early departures or half-day absences are still to decide.",
         "toCheck_one": "{{count}} day counts its punches differently from the preview: check it on Daily attendance.",
         "toCheck_other": "{{count}} days count their punches differently from the preview: check them on Daily attendance.",
+        "toCheckChoices": "This may simply follow the shifts chosen for days with one punch: a night takes the next morning's punch.",
         "notFinished": "The roster is saved and approved, but attendance was not worked out again yet.",
         "notExcused": "Late arrivals, early departures and half-day absences were NOT excused yet.",
         "retryHint": "Try again now, or it is done tonight.",
@@ -1688,6 +1690,7 @@
       "notRebuilt": "The days from {{from}} to the end of the month are not rebuilt: the month is approved with them as they are.",
       "payrollStatus": {
         "Draft": "draft",
+        "Review": "in review",
         "Approved": "approved",
         "Locked": "locked",
         "Paid": "paid"
@@ -3070,8 +3073,8 @@
       "removedRoster_other": "{{count}} roster days removed.",
       "removedDays_one": "{{count}} attendance day removed.",
       "removedDays_other": "{{count}} attendance days removed.",
-      "requestsClosed_one": "{{count}} correction request on those days closed.",
-      "requestsClosed_other": "{{count}} correction requests on those days closed.",
+      "requestsClosed_one": "{{count}} request about those days removed or closed.",
+      "requestsClosed_other": "{{count}} requests about those days removed or closed.",
       "removedPayslips_one": "{{count}} payslip removed from a payroll run that is not approved: regenerate the run before approving it.",
       "removedPayslips_other": "{{count}} payslips removed from payroll runs that are not approved: regenerate them before approving.",
       "historyTitle": "Changes",
@@ -3081,7 +3084,7 @@
       "historyOff": "Turned off",
       "historySystem": "Outside the app",
       "removedLine": "Roster days: {{roster}} · Attendance days: {{days}} · Payslips: {{payslips}}",
-      "removedLineRequests": "Requests closed: {{requests}}",
+      "removedLineRequests": "Requests removed or closed: {{requests}}",
       "cols": {
         "when": "When",
         "change": "Change",

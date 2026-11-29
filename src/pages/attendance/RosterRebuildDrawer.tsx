@@ -23,6 +23,7 @@ import {
   dayKey,
   daysOf,
   defaultRebuildMonth,
+  nightPicked,
   notRebuiltFrom,
   pickOf,
   plannedOf,
@@ -202,15 +203,21 @@ export function RosterRebuildDrawer({
         <span className="rebuild-day-new">
           {isCompact && !day.needsConfirm && <span className="hint">{t('attendance.rosterRebuild.col.new')} </span>}
           {day.needsConfirm ? (
-            <Select
-              size="xs"
-              aria-label={t('attendance.rosterRebuild.pickLabel', { day: formatDayLabel(day.workDate) })}
-              data={options}
-              value={pickOf(day, picks)}
-              onChange={(value) => setPick(day, value)}
-              allowDeselect={false}
-              comboboxProps={{ withinPortal: true }}
-            />
+            <>
+              <Select
+                size="xs"
+                aria-label={t('attendance.rosterRebuild.pickLabel', { day: formatDayLabel(day.workDate) })}
+                data={options}
+                value={pickOf(day, picks)}
+                onChange={(value) => setPick(day, value)}
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: true }}
+              />
+              {/* A night picked instead of the proposal: the next morning's punch will count with it once saved. */}
+              {nightPicked(day, picks, preview?.shifts ?? []) && (
+                <span className="hint rebuild-night-hint">{t('attendance.rosterRebuild.nightPick')}</span>
+              )}
+            </>
           ) : (
             <strong>{rowText(planned)}</strong>
           )}
@@ -263,6 +270,9 @@ export function RosterRebuildDrawer({
             {result.finished && (result.daysToCheck ?? 0) > 0 && (
               <div className="alert alert--warning" role="status">
                 {t('attendance.rosterRebuild.done.toCheck', { count: result.daysToCheck ?? 0 })}
+                {/* Shifts picked for one-punch days (a night takes the next morning's punch) move punches the preview
+                    counted otherwise: those days are named too, and may need nothing. */}
+                {result.daysChosen > 0 && <> {t('attendance.rosterRebuild.done.toCheckChoices')}</>}
               </div>
             )}
             {!result.finished && (

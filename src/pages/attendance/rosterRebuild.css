@@ -107,6 +107,14 @@
   overflow-wrap: anywhere;
 }
 
+/* Under a one-punch day's picker, when a night was picked instead of the proposal. */
+.rebuild-night-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .rebuild-footer {
   display: flex;
   flex-wrap: wrap;
