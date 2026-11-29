@@ -100,10 +100,10 @@ export default function EmployeeProfilePage() {
           leftSection={<BackChevron />}
           onClick={() => navigate('/hr/employees')}
         >
-          Back
+          {t('hr.profile.back')}
         </Button>
         <div className="alert alert--error" role="alert" style={{ marginTop: 12 }}>
-          {error ?? 'Employee not found.'}
+          {error ?? t('hr.profile.notFound')}
         </div>
       </div>
     )
@@ -118,7 +118,7 @@ export default function EmployeeProfilePage() {
         leftSection={<BackChevron />}
         onClick={() => navigate('/hr/employees')}
       >
-        Back to employees
+        {t('hr.profile.backToList')}
       </Button>
 
       <div className="profile-head">
@@ -159,33 +159,33 @@ export default function EmployeeProfilePage() {
           content still mounts (and fetches) only when first shown; swipeEnabled has no equivalent. */}
       <Tabs defaultValue="overview" keepMounted={false} className="profile-tabs">
         <Tabs.List>
-          <Tabs.Tab value="overview">Overview</Tabs.Tab>
-          {canSeeSalary && <Tabs.Tab value="salary">Salary Components</Tabs.Tab>}
-          <Tabs.Tab value="leave">Leave</Tabs.Tab>
-          <Tabs.Tab value="documents">Documents</Tabs.Tab>
+          <Tabs.Tab value="overview">{t('hr.profile.tab.overview')}</Tabs.Tab>
+          {canSeeSalary && <Tabs.Tab value="salary">{t('hr.profile.tab.salary')}</Tabs.Tab>}
+          <Tabs.Tab value="leave">{t('hr.profile.tab.leave')}</Tabs.Tab>
+          <Tabs.Tab value="documents">{t('hr.profile.tab.documents')}</Tabs.Tab>
           <Tabs.Tab value="branches">{t('hr.branchHistory.tab')}</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="overview">
           <div className="card" style={{ marginTop: 16 }}>
             <div className="detail-grid">
-              <Detail label="Employee ID" value={profile.employeeId} />
-              <Detail label="National ID" value={profile.nationalId} />
-              <Detail label="NSSF number" value={profile.nssfNumber} />
+              <Detail label={t('hr.profile.field.employeeId')} value={profile.employeeId} />
+              <Detail label={t('hr.profile.field.nationalId')} value={profile.nationalId} />
+              <Detail label={t('hr.profile.field.nssfNumber')} value={profile.nssfNumber} />
               <Detail label={t('hr.employee.email')} value={profile.email} />
               <Detail label={t('hr.employee.phoneNumber')} value={profile.phoneNumber} />
               <Detail
                 label={t('hr.employee.preferredLanguage')}
                 value={profile.preferredLanguage === 'ar' ? 'العربية' : 'English'}
               />
-              <Detail label="Hire date" value={profile.hireDate?.slice(0, 10)} />
+              <Detail label={t('hr.profile.field.hireDate')} value={profile.hireDate?.slice(0, 10)} />
               <Detail
-                label="Termination date"
+                label={t('hr.profile.field.terminationDate')}
                 value={profile.terminationDate?.slice(0, 10)}
               />
               <Detail
-                label="Linked login"
-                value={profile.userId ? `User #${profile.userId}` : 'None'}
+                label={t('hr.profile.field.linkedLogin')}
+                value={profile.userId ? t('hr.profile.loginUser', { id: profile.userId }) : t('hr.profile.noLogin')}
               />
             </div>
           </div>

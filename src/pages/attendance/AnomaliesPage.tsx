@@ -34,7 +34,7 @@ import { DeviceQuarantineList } from './AnomalyExtraLists'
 import { NotOnRosterSection } from './NotOnRosterPanel'
 import { DayReportsQueue } from './DayReports'
 import { currentPeriod, formatDate, formatMinutes, formatTime, periodLabel, periodRange } from './attendanceFormat'
-import { loneSide, loneSwapped, prefillTime } from './missingPunch'
+import { knownAnomalyNote, lateArrivalAsMissing, lateArrivalLeavesOutMissing, loneSide, loneSwapped, prefillTime } from './missingPunch'
 
 /* ── words ── */
 
@@ -112,10 +112,22 @@ function PunchVsShift({
   )
 }
 
-/** The ruling, and under it who made it and when. Green means DECIDED, not "good for the employee". */
+/** A note on the anomaly in the words on screen: the roster rebuild's notes are translated, any other is shown as written. */
+function noteText(note: string): string {
+  const known = knownAnomalyNote(note)
+  return known ? tr(`attendance.anomalies.note.${known.key}`, { id: known.id }) : note
+}
+
+/** The ruling, and under it who made it and when. Green means DECIDED, not "good for the employee". An undecided row
+    shows its note under the badge: it is where the roster rebuild says why it left a late arrival undecided. */
 function DecisionCell({ row }: { row: AttendanceAnomaly }) {
   if (!row.decision) {
-    return <span className="badge badge--muted">{decisionText(null)}</span>
+    return (
+      <span>
+        <span className="badge badge--muted">{decisionText(null)}</span>
+        {row.note && <span className="decision-note">{noteText(row.note)}</span>}
+      </span>
+    )
   }
   const who = row.decidedBy ?? tr('attendance.anomalies.automatic')
   return (
@@ -128,10 +140,12 @@ function DecisionCell({ row }: { row: AttendanceAnomaly }) {
   )
 }
 
-/** The decision one row is being given, and the row it is about. */
+/** The decision one row is being given, and the row it is about. `via`: the late arrival a missing punch's correction was
+    opened from (a day whose one punch is its OUT: the "late" IN is the missing IN, see lateArrivalAsMissing). */
 interface DecideTarget {
   row: AttendanceAnomaly
   mode: 'Excuse' | 'Deduct' | 'Correct'
+  via?: AttendanceAnomaly
 }
 
 /* ── grid ── */
@@ -142,11 +156,14 @@ const PAGE_SIZES = ['15', '30', '50']
 
 function AnomaliesGrid({
   rows,
+  allRows,
   canCorrect,
   onDecide,
   onVisibleChange,
 }: {
   rows: AttendanceAnomaly[]
+  /** Every row read, whatever the type filter: a late arrival finds its day's missing punch here. */
+  allRows: AttendanceAnomaly[]
   canCorrect: boolean
   onDecide: (target: DecideTarget) => void
   /** The ids left by THIS list's own search and column filters (every page of them), and whether
@@ -184,6 +201,11 @@ function AnomaliesGrid({
                   {t('attendance.daily.dayInProgress')}
                 </div>
               )}
+            {/* A late arrival whose one punch is the day's OUT (a night whose IN punch is missing): its "lateness" is the
+                missing IN, which its Correct time enters. */}
+            {info.getValue() === 'LateArrival' && lateArrivalAsMissing(info.row.original, allRows) && (
+              <div className="decision-note">{t('attendance.anomalies.lateIsMissingInRow')}</div>
+            )}
           </>
         ),
         meta: { filterText: typeText, filterOptions: TYPES.map(typeText) },
@@ -290,7 +312,7 @@ function AnomaliesGrid({
         },
       }),
     ],
-    [canCorrect, companyDay, onDecide, t],
+    [allRows, canCorrect, companyDay, onDecide, t],
   )
 
   const table = useReactTable({
@@ -568,7 +590,11 @@ export default function AnomaliesPage() {
    * edits the one time that is wrong. A MISSING side has no punch to start from, so it opens on the
    * shift time for that side: the most likely answer, and one that is on the work date.
    */
-  const openDecide = useCallback((next: DecideTarget) => {
+  const openDecide = useCallback((opened: DecideTarget) => {
+    /* "Correct time" on a late arrival whose one punch is the day's OUT opens the day's missing punch: the time entered is
+       the IN, the punch the OUT (the server rules it the same way, script 125). */
+    const asMissing = opened.mode === 'Correct' ? lateArrivalAsMissing(opened.row, rows) : null
+    const next: DecideTarget = asMissing ? { row: asMissing, mode: 'Correct', via: opened.row } : opened
     const { row } = next
     const side = correctedSide(row)
     setTarget(next)
@@ -581,7 +607,7 @@ export default function AnomaliesPage() {
           : (row.punchOut ?? row.shiftEnd),
     )
     setDialogError(null)
-  }, [])
+  }, [rows])
 
   function closeDecide() {
     if (saving) return
@@ -917,6 +943,7 @@ export default function AnomaliesPage() {
       ) : (
         <AnomaliesGrid
           rows={shown}
+          allRows={rows}
           canCorrect={canCorrect}
           onDecide={openDecide}
           onVisibleChange={onListVisible}
@@ -959,6 +986,26 @@ export default function AnomaliesPage() {
                   })}
                 </p>
               )}
+              {/* A late IN on a day whose out is missing too: correcting the IN alone leaves the day with no time out. */}
+              {target.mode === 'Correct' && lateArrivalLeavesOutMissing(target.row, rows) && (
+                <p className="hint" style={{ marginTop: 6, marginBottom: 0 }}>
+                  {t('attendance.anomalies.dialog.outAlsoMissing')}
+                </p>
+              )}
+              {/* Opened from the late arrival: say that it is settled by the same time. */}
+              {target.via && (
+                <p className="hint" style={{ marginTop: 6, marginBottom: 0 }}>
+                  {t('attendance.anomalies.dialog.lateIsMissingIn', { late: formatMinutes(target.via.minutes) })}
+                </p>
+              )}
+              {/* The note on record (the roster rebuild says here why it left a late arrival undecided). */}
+              {[target.via?.note, target.row.note]
+                .filter((n, i, all): n is string => !!n && all.indexOf(n) === i)
+                .map((n) => (
+                  <p key={n} className="hint" style={{ marginTop: 6, marginBottom: 0 }}>
+                    {t('attendance.anomalies.dialog.noteOnRecord', { note: noteText(n) })}
+                  </p>
+                ))}
             </div>
 
             {/* Re-ruling is allowed between Excused and Deducted; say that a ruling is being
