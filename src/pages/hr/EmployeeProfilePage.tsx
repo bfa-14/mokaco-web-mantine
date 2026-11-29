@@ -11,6 +11,7 @@ import { LeaveTab } from './LeaveTab'
 import { DocumentsTab } from './DocumentsTab'
 import { BranchHistoryTab } from './BranchHistoryTab'
 import { ExemptCard } from './ExemptCard'
+import { exemptCardMode } from './exemptRules'
 import type { EmployeeProfile } from '../../types/hr'
 import { chevronBack } from '../../i18n/physical'
 import { useAuth } from '../../auth/useAuth'
@@ -48,6 +49,8 @@ export default function EmployeeProfilePage() {
   // EMP_VIEW opens the profile; editing it is EMP_EDIT, which the API checks (QA3 WEB-14) — so no
   // Edit button that could only end in a 403.
   const canEdit = hasPermission(PERMISSION.EMP_EDIT)
+  /** Script 124: the setting's card - only for its permission's holders, or read-only while it is on. */
+  const canSetExempt = hasPermission(PERMISSION.EMP_EXEMPT_SET)
 
   const [profile, setProfile] = useState<EmployeeProfile | null>(null)
   const [loading, setLoading] = useState(true)
@@ -186,13 +189,15 @@ export default function EmployeeProfilePage() {
               />
             </div>
           </div>
-          {/* Script 124: "No salary, attendance or roster" - who may change it is the card's own business (EMP_EXEMPT_SET). */}
-          <ExemptCard
-            employeeId={employeeId}
-            fullName={profile.fullName}
-            isExempt={Boolean(profile.isExempt)}
-            onChanged={() => void reload()}
-          />
+          {/* Script 124: "No salary, attendance or roster" - for EMP_EXEMPT_SET holders; read-only for others while it is on. */}
+          {exemptCardMode(canSetExempt, Boolean(profile.isExempt)) !== 'hidden' && (
+            <ExemptCard
+              employeeId={employeeId}
+              fullName={profile.fullName}
+              isExempt={Boolean(profile.isExempt)}
+              onChanged={() => void reload()}
+            />
+          )}
         </Tabs.Panel>
 
         {canSeeSalary && (

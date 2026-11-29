@@ -37,7 +37,7 @@ const COUNTED = [
   'booking.list.showUnpaid',
   'hr.exempt.removedRoster',
   'hr.exempt.removedDays',
-  'hr.exempt.keptDays',
+  'hr.exempt.requestsClosed',
   'hr.exempt.removedPayslips',
 ]
 

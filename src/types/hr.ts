@@ -671,10 +671,10 @@ export interface EmployeeExemptResult {
   changed: boolean
   rosterDaysRemoved: number
   attendanceDaysRemoved: number
-  /** Unpaid attendance days kept because a correction request points at them (they are hidden like the rest). */
-  attendanceDaysKept: number
+  /** Correction requests removed with their days (pending or closed) and open "wrong day" reports closed. */
+  requestsClosed: number
   payslipsRemoved: number
-  /** Payroll runs not approved yet that lost the person's payslip: they must be regenerated before approval. */
+  /** Payroll runs not approved yet that lost the person's payslip: a primary one must be regenerated before approval. */
   runsOutOfDate: number
   punchesSetAside: number
 }
@@ -692,6 +692,6 @@ export interface EmployeeExemptChange {
   note: string | null
   rosterDaysRemoved: number
   attendanceDaysRemoved: number
-  attendanceDaysKept: number
+  requestsClosed: number
   payslipsRemoved: number
 }

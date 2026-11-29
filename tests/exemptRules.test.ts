@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { exemptCountLines, withoutExempt } from '../src/pages/hr/exemptRules.ts'
+import { exemptCardMode, exemptCountLines, withoutExempt } from '../src/pages/hr/exemptRules.ts'
 
 test('somebody exempt is left out of a list, everybody else keeps their place', () => {
   const people = [
@@ -23,7 +23,7 @@ test('a list from an API without the setting (no isExempt at all) is left whole'
 
 test('the message lists only the counts that are not zero, roster first and payslips last', () => {
   assert.deepEqual(
-    exemptCountLines({ rosterDaysRemoved: 12, attendanceDaysRemoved: 20, attendanceDaysKept: 0, payslipsRemoved: 1 }),
+    exemptCountLines({ rosterDaysRemoved: 12, attendanceDaysRemoved: 20, requestsClosed: 0, payslipsRemoved: 1 }),
     [
       { key: 'removedRoster', count: 12 },
       { key: 'removedDays', count: 20 },
@@ -31,8 +31,19 @@ test('the message lists only the counts that are not zero, roster first and pays
     ],
   )
   assert.deepEqual(
-    exemptCountLines({ rosterDaysRemoved: 0, attendanceDaysRemoved: 0, attendanceDaysKept: 2, payslipsRemoved: 0 }),
-    [{ key: 'keptDays', count: 2 }],
+    exemptCountLines({ rosterDaysRemoved: 3, attendanceDaysRemoved: 3, requestsClosed: 2, payslipsRemoved: 0 }),
+    [
+      { key: 'removedRoster', count: 3 },
+      { key: 'removedDays', count: 3 },
+      { key: 'requestsClosed', count: 2 },
+    ],
   )
-  assert.deepEqual(exemptCountLines({ rosterDaysRemoved: 0, attendanceDaysRemoved: 0, attendanceDaysKept: 0, payslipsRemoved: 0 }), [])
+  assert.deepEqual(exemptCountLines({ rosterDaysRemoved: 0, attendanceDaysRemoved: 0, requestsClosed: 0, payslipsRemoved: 0 }), [])
+})
+
+test('the card: the permission holder edits it; anybody else sees it read-only while it is on, and not at all while it is off', () => {
+  assert.equal(exemptCardMode(true, false), 'edit')
+  assert.equal(exemptCardMode(true, true), 'edit')
+  assert.equal(exemptCardMode(false, true), 'readOnly')
+  assert.equal(exemptCardMode(false, false), 'hidden')
 })

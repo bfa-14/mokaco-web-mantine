@@ -16,9 +16,10 @@ const NOTE_MAX = 400
 
 /**
  * "NO SALARY, ATTENDANCE OR ROSTER" on the employee's page (script 124). Meant for the owner, who keeps his employee
- * record (approvals, the branch manager post, the org chart) but has no payslip, no attendance and no roster. Anybody
- * who opens the profile sees whether it is on and every change (who, when, on or off); only a holder of EMP_EXEMPT_SET
- * (Owner and Admin) can tick it. Turning it on removes what is not paid yet, so it always asks first.
+ * record (approvals, the branch manager post, the org chart) but has no payslip, no attendance and no roster. A holder
+ * of EMP_EXEMPT_SET (Owner and Admin, or a role given it) sees the checkbox and every change; anybody else sees the
+ * card only while it is on, read-only, so they know why the person has no roster or payslip (the page decides, with
+ * exemptCardMode). Turning it on removes what is not paid yet, so it always asks first.
  */
 export function ExemptCard({
   employeeId,
@@ -131,7 +132,12 @@ export function ExemptCard({
                   <Table.Td>{h.note ?? ''}</Table.Td>
                   <Table.Td>
                     {h.isExempt
-                      ? t('hr.exempt.removedLine', { roster: h.rosterDaysRemoved, days: h.attendanceDaysRemoved, payslips: h.payslipsRemoved })
+                      ? [
+                          t('hr.exempt.removedLine', { roster: h.rosterDaysRemoved, days: h.attendanceDaysRemoved, payslips: h.payslipsRemoved }),
+                          h.requestsClosed > 0 ? t('hr.exempt.removedLineRequests', { requests: h.requestsClosed }) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
                       : '—'}
                   </Table.Td>
                 </Table.Tr>
