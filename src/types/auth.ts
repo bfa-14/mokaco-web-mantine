@@ -22,5 +22,7 @@ export interface User {
   username?: string
   roles?: string[]
   permissions?: string[]
+  /** The Owner or the Admin: every permission, always (script 126) - including codes `permissions` does not list. */
+  fullAccess?: boolean
   [key: string]: unknown
 }

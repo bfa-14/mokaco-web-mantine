@@ -2544,6 +2544,11 @@
         "actions": "Actions"
       }
     },
+    "fullAccess": {
+      "note": "Owner and Admin always have every permission.",
+      "badge": "Every permission",
+      "keepName": "The Owner and Admin roles keep their names."
+    },
     "profile": {
       "title": "My profile",
       "subtitle": "Settings that are yours alone.",

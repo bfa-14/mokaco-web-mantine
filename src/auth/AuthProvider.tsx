@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { AuthContext } from './authContext'
 import type { AuthContextValue } from './authContext'
 import { tokenStorage } from './tokenStorage'
+import { permissionCheck } from './fullAccess'
 import * as authService from '../services/authService'
 import { isGateError } from '../api/gateResponse'
 import { isRateLimited } from '../api/refreshThrottle'
@@ -78,18 +79,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
-  // A Set, so pages can ask this on every render without a linear scan each time.
+  // A Set inside, so pages can ask this on every render without a linear scan each time.
   // An absent permissions array (the /me fallback path in login) yields an empty set,
   // which makes hasPermission fail closed — see AuthContextValue.hasPermission.
-  const permissions = useMemo(
-    () => new Set(user?.permissions ?? []),
-    [user],
-  )
-
-  const hasPermission = useCallback(
-    (permission: string) => permissions.has(permission),
-    [permissions],
-  )
+  // The Owner and the Admin (fullAccess from /me, script 126) pass every code, one /me did not list included.
+  const hasPermission = useMemo(() => permissionCheck(user), [user])
 
   const value = useMemo<AuthContextValue>(
     () => ({
