@@ -17,6 +17,8 @@ export interface AuthContextValue {
    * Returns false when permissions are unknown (the /me call failed and login fell back
    * to a username-only user). Failing CLOSED is deliberate: showing an HR-only action to
    * someone whose rights we could not read is the worse of the two mistakes.
+   *
+   * Always true for the Owner and the Admin (`fullAccess` from /me, script 126 in the API).
    */
   hasPermission: (permission: string) => boolean
   login: (credentials: LoginRequest) => Promise<void>
