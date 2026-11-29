@@ -2515,7 +2515,8 @@
       "BOOKING_REPORT": "See the bookings report (revenue)",
       "SHIFTS_VIEW_BRANCH": "See my branch's weekly shifts",
       "PREP_BOOK_VIEW": "See the drink recipes",
-      "PREP_BOOK_MANAGE": "Upload or replace the recipe book"
+      "PREP_BOOK_MANAGE": "Upload or replace the recipe book",
+      "SIS_LINK_ADMIN": "SIS link: settings, and posting approved payroll to the SIS expenses"
     },
     "roles": {
       "rejectionEnds": "Rejection ends the request",
@@ -2937,7 +2938,8 @@
       "leave": "Leave",
       "payroll": "Payroll",
       "google": "Google sign-in",
-      "gateways": "Payment gateways"
+      "gateways": "Payment gateways",
+      "sis": "SIS link"
     },
     "punchDirection": {
       "title": "Punch direction",
@@ -3964,6 +3966,116 @@
         "card": "A card test cannot be refunded from HRMS: refund it in the bank's merchant portal."
       },
       "confirm": "Open a real payment of {{amount}}"
+    }
+  },
+  "sis": {
+    "run": {
+      "title": "SIS expenses",
+      "state": {
+        "notApproved": "Not approved yet",
+        "linkOff": "Not sent",
+        "notSent": "Not sent",
+        "sending": "Sending…",
+        "posted": "Posted to SIS",
+        "failed": "Failed",
+        "skipped": "Not sent"
+      },
+      "whenApproved": "When this run is approved, these rows are posted to the SIS expenses on their own.",
+      "sendingHint": "The run is being sent to SIS. This takes a few seconds.",
+      "problems": "This cannot be posted as it stands:",
+      "sisBranch": "SIS branch",
+      "hrmsBranches": "HRMS branches",
+      "employees": "Employees",
+      "amount": "Amount (USD)",
+      "expenseNumber": "SIS expense",
+      "notSentRow": "not sent (0 or less)",
+      "total": "Total",
+      "datedOn": "Dated {{date}}",
+      "datedSendDay": "Dated the day it is sent",
+      "whatCounts": "Cost to the company: pay without tips and expense refunds, less deductions (not NSSF, income tax or advance repayments), plus the employer's NSSF.",
+      "retry": "Retry",
+      "post": "Post to SIS",
+      "showLog_one": "History (1 attempt)",
+      "showLog_other": "History ({{count}} attempts)",
+      "hideLog": "Hide history",
+      "attempt": "Attempt {{n}}",
+      "status": {
+        "Pending": "Sending",
+        "Posted": "Posted",
+        "Failed": "Failed",
+        "Skipped": "Not sent"
+      },
+      "byApproval": "after the approval",
+      "byHand": "by hand"
+    },
+    "link": {
+      "title": "SIS link",
+      "description": "Each approved payroll run is posted to the SIS expenses: one expense per SIS branch, in USD. Nothing else in SIS is changed.",
+      "on": "On",
+      "off": "Off",
+      "enabled": "Post approved payroll to SIS",
+      "enabledHint": "When on, a run is posted right after the Owner approves it. A problem with SIS never stops the approval.",
+      "address": "SIS address",
+      "addressHint": "Leave blank to use {{url}}.",
+      "company": "SIS company",
+      "companyHint": "Its id or its code, as SIS shows it.",
+      "category": "Expense category",
+      "categoryHint": "A category that exists in SIS, for example Salaries.",
+      "payment": "Paid by",
+      "paymentHint": "How SIS records the payment of the salaries.",
+      "bank": "Bank",
+      "cash": "Cash",
+      "date": "Date of the expense",
+      "datePeriodEnd": "Last day of the month",
+      "dateSendDay": "The day it is sent",
+      "datePeriodEndHint": "The payroll month's last day (a supplemental run: its approval day). An earlier day must be open in SIS, and the SIS user needs back-dating.",
+      "dateSendDayHint": "SIS's working day when the run is sent. No back-dating needed.",
+      "defaultBranch": "Default SIS branch",
+      "defaultBranchHint": "For HRMS branches with no SIS branch below, and for staff with no branch.",
+      "loadBranchesFirst": "Press \"Load SIS branches\" below to choose from SIS's list.",
+      "noDefault": "No default",
+      "savedBy": "Last changed by {{by}}, {{when}}.",
+      "confirmTitle": "Turn on the SIS link?",
+      "confirmBody": "From now on, each payroll run the Owner approves is posted to the expenses of the SIS at {{url}}.",
+      "confirm": "Turn it on"
+    },
+    "user": {
+      "title": "SIS user",
+      "description": "A SIS user made for this only, with the Expenses permissions (view and post) and back-dating. Its e-mail and password are stored encrypted and never shown again.",
+      "unreadable": "A SIS user is saved, but this server cannot open it (it was saved on another server). Enter it again.",
+      "savedBy": "Saved by {{by}}, {{when}}. Stored encrypted.",
+      "none": "No SIS user saved yet.",
+      "email": "E-mail",
+      "password": "Password",
+      "keep": "Saved. Type both to replace it.",
+      "save": "Save the SIS user",
+      "replace": "Replace the SIS user",
+      "remove": "Remove",
+      "removeTitle": "Remove the SIS user?",
+      "removeBody": "The HRMS will no longer sign in to SIS, and the SIS link turns off."
+    },
+    "map": {
+      "title": "Branches",
+      "description": "Which SIS branch each HRMS branch's payroll is posted to. Several HRMS branches can go to the same SIS branch.",
+      "load": "Load SIS branches",
+      "loaded_one": "SIS shows 1 branch.",
+      "loaded_other": "SIS shows {{count}} branches.",
+      "inactive": "{{name}} (inactive)",
+      "toDefault": "Default ({{name}})",
+      "none": "Not chosen",
+      "save": "Save the branches"
+    },
+    "test": {
+      "title": "Test connection",
+      "description": "Signs in to SIS, reads its lists and asks SIS to check a sample expense of 1.00 USD. Nothing is saved in SIS.",
+      "run": "Test connection",
+      "ok": "The SIS link works.",
+      "failed": "Something needs fixing:",
+      "outcome": {
+        "ok": "OK",
+        "warn": "Check",
+        "fail": "Problem"
+      }
     }
   }
 }

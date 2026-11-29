@@ -30,6 +30,7 @@ import { LiveUpdatesRows } from './LiveUpdatesSection'
 import { LanguageRow } from './LanguageSection'
 import { GoogleSignInSection } from './GoogleSignInSection'
 import { PaymentGatewaysSection } from './PaymentGatewaysSection'
+import { SisLinkSection } from './SisLinkSection'
 import { ACCESS_MANAGE_PERMISSION } from '../../types/access'
 import './settings.css'
 
@@ -38,6 +39,9 @@ const SETTING_MANAGE = 'SETTING_MANAGE'
 
 /** The payment gateways' keys and mode (script 119): Admin and Owner. */
 const GATEWAY_ADMIN = 'GATEWAY_ADMIN'
+
+/** The SIS link (script 127): approved payroll posted to the SIS expenses. Admin and Owner. */
+const SIS_LINK_ADMIN = 'SIS_LINK_ADMIN'
 
 /**
  * The tab a `?tab=` value may name. Kept as a union so a URL somebody typed by hand cannot select
@@ -52,6 +56,7 @@ const TAB_IDS = [
   'notifications',
   'google',
   'gateways',
+  'sis',
   'advanced',
   'danger',
 ] as const
@@ -85,6 +90,8 @@ export default function SettingsPage() {
   const canAccess = hasPermission(ACCESS_MANAGE_PERMISSION)
   // The payment gateways' keys (script 119) have their own permission too - the admins' - and their own endpoints.
   const canGateways = hasPermission(GATEWAY_ADMIN)
+  // The SIS link (script 127) too: its own permission and its own endpoints.
+  const canSis = hasPermission(SIS_LINK_ADMIN)
   /** Bumped by Refresh, so the Google sign-in tab — which loads its own data — reloads too. */
   const [accessRefresh, setAccessRefresh] = useState(0)
 
@@ -345,6 +352,7 @@ export default function SettingsPage() {
       : []),
     ...(canAccess ? [{ id: 'google' as TabId, label: t('settings.tabs.google') }] : []),
     ...(canGateways ? [{ id: 'gateways' as TabId, label: t('settings.tabs.gateways') }] : []),
+    ...(canSis ? [{ id: 'sis' as TabId, label: t('settings.tabs.sis') }] : []),
     ...(canManage ? [{ id: 'advanced' as TabId, label: t('settings.tabs.advanced') }] : []),
     // LAST, always — it belongs to a different kind of act than everything before it.
     ...(canReset ? [{ id: 'danger' as TabId, label: t('settings.tabs.danger'), danger: true }] : []),
@@ -382,7 +390,9 @@ export default function SettingsPage() {
         ? !canAccess
         : requested === 'gateways'
           ? !canGateways
-          : !canManage)
+          : requested === 'sis'
+            ? !canSis
+            : !canManage)
   if (refusedTab) return <AccessDenied />
 
   function selectTab(value: string | null) {
@@ -403,7 +413,7 @@ export default function SettingsPage() {
             The rules the whole system is measured against.
           </p>
         </div>
-        {(canManage || canAccess || canGateways) && (
+        {(canManage || canAccess || canGateways || canSis) && (
           <div className="page-head-actions">
             <ActionIcon
               variant="default"
@@ -606,6 +616,13 @@ export default function SettingsPage() {
         {canGateways && (
           <Tabs.Panel value="gateways" className="set-panel">
             <PaymentGatewaysSection refreshKey={accessRefresh} />
+          </Tabs.Panel>
+        )}
+
+        {/* ── SIS LINK — approved payroll posted to the SIS expenses (script 127). Self-loading, like the gateways. */}
+        {canSis && (
+          <Tabs.Panel value="sis" className="set-panel">
+            <SisLinkSection refreshKey={accessRefresh} />
           </Tabs.Panel>
         )}
 
