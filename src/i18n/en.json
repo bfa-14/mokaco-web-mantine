@@ -189,6 +189,7 @@
     "saving": "Saving…",
     "close": "Close",
     "delete": "Delete",
+    "remove": "Remove",
     "edit": "Edit",
     "refresh": "Refresh",
     "back": "Back",
@@ -408,7 +409,8 @@
       "currentStep": "Current step",
       "status": "Status",
       "raised": "Raised",
-      "waiting": "Waiting"
+      "waiting": "Waiting",
+      "pageInfo": "{{from}}–{{to}} of {{total}}"
     },
     "new": {
       "nothingRaisable": "There is nothing you can raise yet.",
@@ -819,6 +821,8 @@
     "anomalyAria": "Has an anomaly",
     "anomalyText": {
       "neverOut": "Punched in at {{time}}, never punched out.",
+      "noInNextDay": "One punch, at {{time}} the next morning: the time in is missing.",
+      "noInLate": "One punch, at {{time}}, near the end of the shift: the time in is missing.",
       "neverIn": "Punched out at {{time}}, but never punched in.",
       "none": "No punches at all on a day that was rostered.",
       "unpaired": "Punches at {{in}} and {{out}} could not be paired into a worked interval.",
@@ -866,6 +870,11 @@
       },
       "shiftAt": "shift {{time}}",
       "noShift": "no shift",
+      "lateIsMissingInRow": "Its one punch is the time out: Correct time enters the missing time in.",
+      "note": {
+        "rebuildExcused": "Excused when the roster was rebuilt from attendance (#{{id}}).",
+        "rebuildNightNoIn": "Not excused when the roster was rebuilt from attendance (#{{id}}): the night's IN punch is missing, its one punch is the next morning's. Enter the missing time in."
+      },
       "actions": {
         "excuse": "Excuse",
         "deduct": "Deduct",
@@ -918,6 +927,9 @@
         "note": "Note (optional)",
         "notePlaceholder": "Why you decided it this way. Somebody will ask.",
         "reDecide": "Changing an earlier ruling of {{decision}}. A corrected time cannot be changed afterwards.",
+        "lateIsMissingIn": "Opened from the late arrival ({{late}}): the day's one punch is its time out, so that lateness is the missing time in. The time you enter settles both.",
+        "noteOnRecord": "Note on record: {{note}}",
+        "outAlsoMissing": "This day's time out is missing too. Enter it first, with Correct time on its Missing punch row: correcting the time in alone leaves the day with no time out and no time worked.",
         "confirmExcuse": "Excuse",
         "confirmDeduct": "Deduct",
         "confirmCorrect": "Save corrected time"
@@ -1675,6 +1687,7 @@
         "WorkedHoliday": "Worked on a public holiday",
         "OnePunch": "One punch: check the shift",
         "NightNoIn": "A night whose IN punch is missing: its one punch is the next morning's. Check the shift",
+        "PrevNightOut": "One punch early on the 1st: probably the end of the night of the last day of the month before, which this month cannot change. A rest day is suggested",
         "LongDay": "Punches longer than any shift (a double shift, or a night split the wrong way): check the shift",
         "NoPunches": "No punch: a rest day",
         "Rest": "No punch: a rest day"
@@ -1880,6 +1893,7 @@
       "shift": "Shift that day: {{start}}–{{end}}.",
       "timeHint": "Opened on the shift's time. Change it to the real time. The machine's punches are kept; the day is worked out again at once.",
       "notePlaceholder": "For example: the manager confirmed she left at 23:00.",
+      "notePlaceholderIn": "For example: the manager confirmed he arrived at 22:00.",
       "save": "Save the time",
       "noAnomaly": "This day has no open missing punch to fill in (it may already be corrected, or the punches are uneven in the middle of the day). Use a correction instead: it is logged and applies once approved.",
       "useCorrection": "Raise a correction",
@@ -3007,6 +3021,27 @@
       "transferFrom": "Transfer effective from",
       "transferToday": "Today",
       "transferHint": "This is a transfer out of {{from}}. Days before this date stay under {{from}} in rosters, attendance and payroll. A future date is recorded now and applied on that day."
+    },
+    "profile": {
+      "back": "Back",
+      "notFound": "Employee not found.",
+      "backToList": "Back to employees",
+      "tab": {
+        "overview": "Overview",
+        "salary": "Salary Components",
+        "leave": "Leave",
+        "documents": "Documents"
+      },
+      "field": {
+        "employeeId": "Employee ID",
+        "nationalId": "National ID",
+        "nssfNumber": "NSSF number",
+        "hireDate": "Hire date",
+        "terminationDate": "Termination date",
+        "linkedLogin": "Linked login"
+      },
+      "loginUser": "User #{{id}}",
+      "noLogin": "None"
     },
     "employeeForm": {
       "tierPlaceholder": "Select the tier…",
@@ -4349,5 +4384,9 @@
       },
       "confirm": "Open a real payment of {{amount}}"
     }
+  },
+  "port": {
+    "notYetTitle": "Not ported yet",
+    "notYetBody": "This page has not been rebuilt in the new interface yet. Until it is, use the current application for this screen — everything else here works against the same data."
   }
 }

@@ -77,14 +77,16 @@ export interface RosterRebuildEmployee {
 /**
  * Why a day is what it becomes. Left alone: Paid, Manual, Pinned, Dismissed, Decided, Holiday, NoShift. Leave,
  * HalfDayLeave. Two punches or more: Worked, OtherShift, WorkedRestDay, WorkedNoRow, WorkedHoliday. To confirm:
- * OnePunch, NightNoIn (one punch early the next morning: a night whose IN punch is missing), LongDay (punches longer
- * than any of the branch's shifts by more than 4 hours). No punch: NoPunches, Rest.
+ * OnePunch, NightNoIn (one punch early the next morning: a night whose IN punch is missing), PrevNightOut (the 1st's one
+ * punch early in the morning, of a night worker: the out of the night of the month before's last day, which this month
+ * cannot change; a rest day is proposed), LongDay (punches longer than any of the branch's shifts by more than 4 hours).
+ * No punch: NoPunches, Rest.
  */
 export type RosterRebuildReason =
   | 'Paid' | 'Manual' | 'Pinned' | 'Dismissed' | 'Decided' | 'Holiday' | 'NoShift'
   | 'Leave' | 'HalfDayLeave'
   | 'Worked' | 'OtherShift' | 'WorkedRestDay' | 'WorkedNoRow' | 'WorkedHoliday'
-  | 'OnePunch' | 'NightNoIn' | 'LongDay' | 'NoPunches' | 'Rest'
+  | 'OnePunch' | 'NightNoIn' | 'PrevNightOut' | 'LongDay' | 'NoPunches' | 'Rest'
 
 export interface RosterRebuildDay {
   employeeId: number

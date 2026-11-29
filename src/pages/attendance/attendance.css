@@ -1475,6 +1475,16 @@ a.pipeline-stat:hover {
   white-space: nowrap;
 }
 
+/* A note under an undecided anomaly (the roster rebuild says why it left it): wraps, unlike the decider's line. */
+.decision-note {
+  display: block;
+  color: #6f6b62;
+  font-size: 12px;
+  margin-top: 2px;
+  max-width: 280px;
+  white-space: normal;
+}
+
 /* NOT ON ROSTER (NotOnRosterPanel) - days with punches that the approved roster does not know.
    A LIST THAT WRAPS, not a table: who, when, what is known and what can be done sit in one line on a
    wide screen and stack on a phone, so the buttons are under the day they act on. */
