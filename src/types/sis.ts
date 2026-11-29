@@ -82,6 +82,7 @@ export type SisPostingState = 'notApproved' | 'linkOff' | 'notSent' | 'sending' 
 /** One expense row: one per SIS branch. `sent` false = its total is 0 or less (shown, not sent). */
 export interface SisPlanRow {
   rowNo: number
+  /** null: HRMS branches with no SIS branch whose total is 0 or less (shown, never sent). */
   sisBranchId: number | null
   sisBranchName: string
   sisBranchCode: string | null
@@ -151,8 +152,13 @@ export interface SisPostingAttempt {
   userName: string | null
   startedAtUtc: string
   finishedAtUtc: string | null
+  /** SIS's answer to the real import was lost: no new attempt before this (SIS may still be saving it). */
+  retryAfterUtc: string | null
   rows: SisPostingRowRecord[]
 }
+
+/** The fixed sentences of the card, worded by the page itself (English or Arabic); null = the server's text as it is. */
+export type SisMessageCode = 'posted' | 'alreadyInSis' | 'notSent' | 'linkOff' | 'linkOffAtApproval' | 'stoppedHalfWay'
 
 export interface SisRunView {
   payrollRunId: number
@@ -160,9 +166,16 @@ export interface SisRunView {
   linkEnabled: boolean
   state: SisPostingState
   message: string | null
+  messageCode: SisMessageCode | null
   expenseNumbers: string | null
-  /** The run may be posted now (approved, not posted, not being sent, the link on). The page adds the permission. */
+  /** The run may be posted now (approved, not posted, not being sent, the link on, no wait). The page adds the permission. */
   canPost: boolean
+  /** SIS's answer to the last real import was lost: no Retry before this. */
+  retryAfterUtc: string | null
+  /** Where a posting would go now. */
+  sisAddress: string
+  /** The day the run was approved, in Beirut. */
+  approvedOn: string | null
   preview: SisPreview | null
   attempts: SisPostingAttempt[]
 }

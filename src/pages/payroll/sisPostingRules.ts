@@ -7,6 +7,10 @@
  *     now (approved, not posted, not being sent, the link on).
  *   - While a run is being sent the card asks again every few seconds, for a while, then stops.
  *   - After posting, the card shows the rows that WERE posted (with SIS's numbers); before, the rows that would be.
+ *   - The card's fixed sentences are its own words (English or Arabic), from the answer's figures; only SIS's refusals
+ *     are shown as the server sends them.
+ *   - After a lost answer from SIS there is no Retry until the wait is over (SIS may still be saving the expenses).
+ *   - Posting asks first, with the total, the date and the SIS address.
  *
  * No imports but types, and nothing that reads the browser: `npm test` runs this with Node alone.
  */
@@ -18,6 +22,62 @@ import type {
   SisRunView,
   SisTestOutcome,
 } from '../../types/sis'
+
+/** A sentence of the card: one of its own (an i18n key and its values), or the server's text as it is (SIS's refusals). */
+export type SisSentence = { key: string; values?: Record<string, string> } | { text: string }
+
+/** 'yyyy-MM-ddTHH:mm:ss' or 'yyyy-MM-dd' → 'yyyy-MM-dd'. */
+function day(value: string | null | undefined): string {
+  return value ? value.slice(0, 10) : ''
+}
+
+/** The sentence beside the state's tag; null when the card says nothing more (in review, being sent). */
+export function sisMessage(view: SisRunView | null, money: (v: number) => string): SisSentence | null {
+  if (!view) return null
+  const posted = view.attempts.find((a) => a.status === 'Posted')
+  const numbers = view.expenseNumbers || posted?.expenseNumbers || '—'
+  switch (view.messageCode) {
+    case 'posted':
+      return posted?.expenseDate
+        ? { key: 'sis.run.msg.posted', values: { numbers, total: money(posted.totalUsd ?? 0), date: day(posted.expenseDate) } }
+        : { key: 'sis.run.msg.postedNoDate', values: { numbers, total: money(posted?.totalUsd ?? 0) } }
+    case 'alreadyInSis':
+      return { key: 'sis.run.msg.alreadyInSis', values: { numbers } }
+    case 'notSent':
+    case 'linkOff':
+    case 'linkOffAtApproval':
+    case 'stoppedHalfWay':
+      return { key: `sis.run.msg.${view.messageCode}` }
+    default:
+      return view.message ? { text: view.message } : null
+  }
+}
+
+/** How long until Retry is offered again after a lost answer (a second more than the wait); null when there is no wait. */
+export function sisRetryDelayMs(view: SisRunView | null, nowMs: number): number | null {
+  if (!view?.retryAfterUtc) return null
+  const v = view.retryAfterUtc
+  const until = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(v) ? v : `${v}Z`).getTime()
+  if (Number.isNaN(until)) return null
+  return Math.max(0, until - nowMs) + 1000
+}
+
+/** What the confirmation says before a post: the total, the day, where it goes, and (Post, not Retry) the approval day. */
+export interface SisConfirmFacts {
+  total: number
+  date: string | null
+  address: string
+  approvedOn: string | null
+}
+
+export function sisConfirmFacts(view: SisRunView, action: 'retry' | 'post'): SisConfirmFacts {
+  return {
+    total: view.preview?.totalUsd ?? 0,
+    date: view.preview?.expenseDate ?? null,
+    address: view.sisAddress,
+    approvedOn: action === 'post' && view.approvedOn ? day(view.approvedOn) : null,
+  }
+}
 
 export const SIS_LINK_ADMIN = 'SIS_LINK_ADMIN'
 
@@ -67,6 +127,8 @@ export function showSisCard(runStatus: string | undefined, view: SisRunView | nu
 /** A row the card shows: the posted ones once posted (with SIS's numbers), the preview's before. */
 export interface SisShownRow {
   key: string
+  /** HRMS branches with no SIS branch whose total is 0 or less: shown, never sent. */
+  noSisBranch: boolean
   sisBranchName: string
   hrmsBranches: string
   employeeCount: number | null
@@ -82,6 +144,7 @@ export function sisShownRows(view: SisRunView | null): SisShownRow[] {
   if (posted && posted.rows.length > 0) return posted.rows.map(fromRecord)
   return (view.preview?.rows ?? []).map((r) => ({
     key: `p${r.rowNo}`,
+    noSisBranch: r.sisBranchId == null,
     sisBranchName: r.sisBranchName,
     hrmsBranches: r.hrmsBranches.join(', '),
     employeeCount: r.employeeCount,
@@ -95,6 +158,7 @@ export function sisShownRows(view: SisRunView | null): SisShownRow[] {
 function fromRecord(r: SisPostingRowRecord): SisShownRow {
   return {
     key: `r${r.sisPostingId}-${r.rowNo}`,
+    noSisBranch: r.sisBranchId == null && !r.sisBranchName,
     sisBranchName: r.sisBranchName ?? '',
     hrmsBranches: r.hrmsBranches ?? '',
     employeeCount: r.employeeCount,

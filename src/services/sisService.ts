@@ -30,7 +30,7 @@ export const sisLinkService = {
   /** SIS's branches as the SIS user sees them (signs in to SIS). */
   sisBranches: () => apiRequest<{ branches: SisBranch[]; company: string | null }>('/api/sis-link/sis-branches'),
 
-  /** Signs in, reads SIS's lists and has SIS check a 1.00 USD sample. Nothing is saved in SIS. Always answers its steps. */
+  /** Signs in, reads SIS's lists and has SIS check a 1.00 USD sample (no expense is saved in SIS), then signs out. Always answers its steps. */
   test: () => apiRequest<SisTestResult>('/api/sis-link/test', { method: 'POST' }),
 }
 

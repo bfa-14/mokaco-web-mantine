@@ -4006,7 +4006,23 @@
         "Skipped": "Not sent"
       },
       "byApproval": "after the approval",
-      "byHand": "by hand"
+      "byHand": "by hand",
+      "msg": {
+        "posted": "Posted to SIS: {{numbers}} ({{total}} USD, dated {{date}}).",
+        "postedNoDate": "Posted to SIS: {{numbers}} ({{total}} USD).",
+        "alreadyInSis": "Already in SIS: {{numbers}} (found by the run's reference; nothing new was sent).",
+        "notSent": "Not sent to SIS yet.",
+        "linkOff": "Not sent: the SIS link is off.",
+        "linkOffAtApproval": "Not sent: the SIS link was off when the run was approved. Turn it on, then use \"Post to SIS\".",
+        "stoppedHalfWay": "The last attempt stopped before SIS answered. Retry: it looks in SIS first, so nothing is posted twice."
+      },
+      "waitUntil": "SIS may still be saving the last attempt. Retry is possible from {{time}}.",
+      "noSisBranch": "No SIS branch",
+      "confirmTitle": "Post to SIS?",
+      "confirmBody": "Post {{total}} USD to the SIS at {{url}}, dated {{date}}?",
+      "confirmBodySendDay": "Post {{total}} USD to the SIS at {{url}}, dated the day it is sent?",
+      "confirmOnce": "SIS saves and posts these expenses at once. Only a SIS manager can cancel them there.",
+      "confirmByHand": "This run was approved on {{date}}. If its salaries were already entered in SIS by hand, do not post it."
     },
     "link": {
       "title": "SIS link",
@@ -4067,7 +4083,7 @@
     },
     "test": {
       "title": "Test connection",
-      "description": "Signs in to SIS, reads its lists and asks SIS to check a sample expense of 1.00 USD. Nothing is saved in SIS.",
+      "description": "Signs in to SIS, reads its lists and asks SIS to check a sample expense of 1.00 USD. No expense is saved in SIS.",
       "run": "Test connection",
       "ok": "The SIS link works.",
       "failed": "Something needs fixing:",

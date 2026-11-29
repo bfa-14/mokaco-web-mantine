@@ -2,7 +2,9 @@
  * THE SIS CARD AND THE SIS LINK SETTINGS (API script 127) OFFER AN ACT EXACTLY WHERE THE SERVER WOULD HONOUR IT:
  * Post to SIS / Retry for SIS_LINK_ADMIN or PAYROLL_APPROVE on a run the server says may be posted now; polling only
  * while a run is being sent, and not for ever; the posted rows (with SIS's numbers) once posted, the preview before;
- * the branch map sent whole, with SIS's names. Run with `npm test`.
+ * the card's own sentences from the answer's figures (SIS's refusals as SIS said them); a read again when the wait
+ * after a lost answer is over; the facts the confirmation asks with; the branch map sent whole, with SIS's names.
+ * Run with `npm test`.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -11,6 +13,9 @@ import {
   showSisCard,
   sisAction,
   sisBranchOptions,
+  sisConfirmFacts,
+  sisMessage,
+  sisRetryDelayMs,
   sisMapChanged,
   sisMapItems,
   sisShownRows,
@@ -28,14 +33,18 @@ function view(over: Partial<SisRunView> = {}): SisRunView {
     linkEnabled: true,
     state: 'notSent',
     message: 'Not sent to SIS yet.',
+    messageCode: 'notSent',
     expenseNumbers: null,
     canPost: true,
+    retryAfterUtc: null,
+    sisAddress: 'https://test.sis.mokanco.com.lb',
+    approvedOn: '2026-12-02T00:00:00',
     preview: {
       rows: [
         { rowNo: 1, sisBranchId: 3, sisBranchName: 'Hamra', sisBranchCode: null, hrmsBranches: ['Hamra HQ', 'Kiosk'], employeeCount: 3,
-          amount: 4444.85, reference: 'HRMS-RUN-12-3', description: 'Payroll November 2026 - Hamra', sent: true, note: null },
+          amount: 4444.85, reference: 'HRMS-RUN-12-202611-3', description: 'Payroll November 2026 - Hamra', sent: true, note: null },
         { rowNo: 2, sisBranchId: 4, sisBranchName: 'Verdun', sisBranchCode: null, hrmsBranches: ['Verdun'], employeeCount: 1,
-          amount: -5, reference: 'HRMS-RUN-12-4', description: 'Payroll November 2026 - Verdun', sent: false, note: 'Not sent: 0 or less.' },
+          amount: -5, reference: 'HRMS-RUN-12-202611-4', description: 'Payroll November 2026 - Verdun', sent: false, note: 'Not sent: 0 or less.' },
       ],
       totalUsd: 4444.85,
       expenseDate: '2026-11-30',
@@ -51,7 +60,7 @@ function attempt(over: Partial<SisPostingAttempt>): SisPostingAttempt {
   return {
     sisPostingId: 1, payrollRunId: 12, attempt: 1, status: 'Failed', trigger: 'Approve', baseUrl: null, companyRef: null,
     expenseDate: null, totalUsd: null, expenseNumbers: null, message: null, userId: null, userName: null,
-    startedAtUtc: '2026-12-02T10:00:00', finishedAtUtc: null, rows: [], ...over,
+    startedAtUtc: '2026-12-02T10:00:00', finishedAtUtc: null, retryAfterUtc: null, rows: [], ...over,
   }
 }
 
@@ -96,9 +105,9 @@ test('before posting the preview rows show; once posted, the posted rows with SI
     attempts: [
       attempt({ attempt: 2, status: 'Posted', sisPostingId: 2, rows: [
         { sisPostingId: 2, rowNo: 1, sisBranchId: 3, sisBranchName: 'Hamra', hrmsBranches: 'Hamra HQ, Kiosk', employeeCount: 3, amount: 4444.85,
-          reference: 'HRMS-RUN-12-3', description: null, sent: true, note: null, expenseNumber: 'EXP-2026-00012', sisExpenseId: 41 },
+          reference: 'HRMS-RUN-12-202611-3', description: null, sent: true, note: null, expenseNumber: 'EXP-2026-00012', sisExpenseId: 41 },
         { sisPostingId: 2, rowNo: 2, sisBranchId: 5, sisBranchName: 'Achrafieh', hrmsBranches: 'Achrafieh', employeeCount: 1, amount: 0.1,
-          reference: 'HRMS-RUN-12-5', description: null, sent: true, note: null, expenseNumber: 'EXP-2026-00013', sisExpenseId: 42 },
+          reference: 'HRMS-RUN-12-202611-5', description: null, sent: true, note: null, expenseNumber: 'EXP-2026-00013', sisExpenseId: 42 },
       ] }),
       attempt({ attempt: 1, status: 'Failed' }),
     ],
@@ -146,4 +155,53 @@ test('the map is sent whole, with the SIS name as SIS shows it, and knows when i
     { branchId: 1, sisBranchId: null, sisBranchName: null },     // cleared: no SIS branch (the default one, if any)
     { branchId: 2, sisBranchId: null, sisBranchName: null },
   ])
+})
+
+const money = (v: number) => v.toFixed(2)
+
+test('the card words its fixed sentences itself, from the answer, and shows SIS refusals as SIS said them', () => {
+  const posted = attempt({ status: 'Posted', expenseNumbers: 'EXP-2026-00012, EXP-2026-00013', totalUsd: 6282.34, expenseDate: '2026-11-30T00:00:00' })
+  assert.deepEqual(sisMessage(view({ state: 'posted', messageCode: 'posted', expenseNumbers: posted.expenseNumbers, attempts: [posted] }), money), {
+    key: 'sis.run.msg.posted', values: { numbers: 'EXP-2026-00012, EXP-2026-00013', total: '6282.34', date: '2026-11-30' },
+  })
+  const found = attempt({ status: 'Posted', expenseNumbers: 'EXP-2026-00012', totalUsd: 10 })
+  assert.deepEqual(sisMessage(view({ state: 'posted', messageCode: 'posted', attempts: [found] }), money), {
+    key: 'sis.run.msg.postedNoDate', values: { numbers: 'EXP-2026-00012', total: '10.00' },
+  })
+  assert.deepEqual(sisMessage(view({ state: 'posted', messageCode: 'alreadyInSis', expenseNumbers: 'EXP-2026-00012', attempts: [found] }), money), {
+    key: 'sis.run.msg.alreadyInSis', values: { numbers: 'EXP-2026-00012' },
+  })
+  for (const code of ['notSent', 'linkOff', 'linkOffAtApproval', 'stoppedHalfWay'] as const)
+    assert.deepEqual(sisMessage(view({ messageCode: code }), money), { key: `sis.run.msg.${code}` })
+  // SIS's own refusal: the server's sentence as it is
+  assert.deepEqual(sisMessage(view({ state: 'failed', messageCode: null, message: 'SIS refused the expenses: Hamra: closed.' }), money), {
+    text: 'SIS refused the expenses: Hamra: closed.',
+  })
+  assert.equal(sisMessage(view({ state: 'sending', messageCode: null, message: null }), money), null)
+  assert.equal(sisMessage(null, money), null)
+})
+
+test('after a lost answer the card reads again once the wait is over, and not before', () => {
+  const now = Date.parse('2026-12-02T10:00:00Z')
+  assert.equal(sisRetryDelayMs(view({ retryAfterUtc: '2026-12-02T10:02:00' }), now), 121000)      // no zone: UTC
+  assert.equal(sisRetryDelayMs(view({ retryAfterUtc: '2026-12-02T10:02:00Z' }), now), 121000)
+  assert.equal(sisRetryDelayMs(view({ retryAfterUtc: '2026-12-02T09:00:00' }), now), 1000)        // already over: read at once
+  assert.equal(sisRetryDelayMs(view({ retryAfterUtc: null }), now), null)
+  assert.equal(sisRetryDelayMs(null, now), null)
+})
+
+test('posting asks first with the total, the date and the SIS address; Post also names the approval day', () => {
+  const v = view({ approvedOn: '2026-12-02T00:00:00' })
+  assert.deepEqual(sisConfirmFacts(v, 'post'), { total: 4444.85, date: '2026-11-30', address: 'https://test.sis.mokanco.com.lb', approvedOn: '2026-12-02' })
+  assert.equal(sisConfirmFacts(v, 'retry').approvedOn, null)
+  assert.equal(sisConfirmFacts(view({ preview: null }), 'retry').total, 0)
+})
+
+test('a branch with no SIS branch and nothing to send is a row of its own, marked as such', () => {
+  const v = view()
+  v.preview!.rows.push({ rowNo: 3, sisBranchId: null, sisBranchName: '', sisBranchCode: null, hrmsBranches: ['Jbeil'], employeeCount: 2,
+    amount: -20, reference: '', description: '', sent: false, note: 'Not sent: no SIS branch, and the total is 0 or less.' })
+  const rows = sisShownRows(v)
+  assert.deepEqual(rows.map((r) => r.noSisBranch), [false, false, true])
+  assert.equal(sisShownTotal(rows), 4444.85)
 })
