@@ -41,7 +41,7 @@ function view(over: Partial<SisRunView> = {}): SisRunView {
     expenseNumbers: null,
     canPost: true,
     retryAfterUtc: null,
-    sisAddress: 'https://test.sis.mokanco.com.lb',
+    sisAddress: 'https://test.82-146-175-34.sslip.io',
     approvedOn: '2026-12-02T00:00:00',
     preview: {
       rows: [
@@ -197,7 +197,7 @@ test('after a lost answer the card reads again once the wait is over, and not be
 
 test('posting asks first with the total, the date and the SIS address; Post also names the approval day', () => {
   const v = view({ approvedOn: '2026-12-02T00:00:00' })
-  assert.deepEqual(sisConfirmFacts(v, 'post'), { total: 4444.85, date: '2026-11-30', address: 'https://test.sis.mokanco.com.lb', approvedOn: '2026-12-02' })
+  assert.deepEqual(sisConfirmFacts(v, 'post'), { total: 4444.85, date: '2026-11-30', address: 'https://test.82-146-175-34.sslip.io', approvedOn: '2026-12-02' })
   assert.equal(sisConfirmFacts(v, 'retry').approvedOn, null)
   assert.equal(sisConfirmFacts(view({ preview: null }), 'retry').total, 0)
 })
