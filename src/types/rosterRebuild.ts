@@ -1,0 +1,141 @@
+/**
+ * Rebuild a past month's roster from attendance — api/roster/rebuild (docs/125_roster_rebuild_from_attendance.sql).
+ * Mirrors MokaCo.HRMS.Model/Attendance/RosterRebuild.cs (camelCase). Dates are 'yyyy-MM-dd…' strings; punches are
+ * the terminal's wall clock.
+ */
+
+/** POST /api/roster/rebuild/preview. `month` is 'yyyy-MM'; no branch = every branch the caller sees. */
+export interface RosterRebuildPreviewRequest {
+  month: string
+  branchId?: number | null
+}
+
+/** A one-punch day the person changed: a shift, or a rest day (shiftId null). */
+export interface RosterRebuildChoice {
+  employeeId: number
+  workDate: string
+  shiftId: number | null
+  isRestDay: boolean
+}
+
+/** POST /api/roster/rebuild/commit. */
+export interface RosterRebuildCommitRequest {
+  month: string
+  branchId?: number | null
+  /** The preview's fingerprint: the commit is refused (409) when the plan moved since. */
+  planHash: string
+  choices: RosterRebuildChoice[]
+  /** "Excuse all late arrivals and early departures of this month". Missing punches are never excused. */
+  excuseLateEarly: boolean
+}
+
+export interface RosterRebuildSummary {
+  monthDate: string
+  fromDate: string
+  toDate: string
+  employees: number
+  days: number
+  changedDays: number
+  toConfirm: number
+  leftAloneDays: number
+  planHash: string
+  /** A payroll run of the month that is not cancelled: it has to be generated again after the rebuild. */
+  payrollRunStatus: string | null
+}
+
+export interface RosterRebuildBranch {
+  branchId: number
+  branchName: string
+  /** Draft · PendingApproval · Approved · Rejected. */
+  monthStatus: string
+  /** A roster request still waiting on the month: the rebuild is refused until it is withdrawn. */
+  openRequestId: number | null
+  employees: number
+  changedDays: number
+  toConfirm: number
+}
+
+export interface RosterRebuildEmployee {
+  employeeId: number
+  fullName: string
+  branchId: number
+  days: number
+  workingBefore: number
+  restBefore: number
+  workingAfter: number
+  restAfter: number
+  changedDays: number
+  toConfirm: number
+  /** Days counted absent now that become rest days. */
+  absencesCleared: number
+  restDaysWorked: number
+  daysAdded: number
+}
+
+/**
+ * Why a day is what it becomes. Left alone: Paid, Manual, Pinned, Dismissed, Decided, Holiday, NoShift. Leave,
+ * HalfDayLeave. Two punches or more: Worked, OtherShift, WorkedRestDay, WorkedNoRow, WorkedHoliday. One punch:
+ * OnePunch (to confirm). No punch: NoPunches, Rest.
+ */
+export type RosterRebuildReason =
+  | 'Paid' | 'Manual' | 'Pinned' | 'Dismissed' | 'Decided' | 'Holiday' | 'NoShift'
+  | 'Leave' | 'HalfDayLeave'
+  | 'Worked' | 'OtherShift' | 'WorkedRestDay' | 'WorkedNoRow' | 'WorkedHoliday'
+  | 'OnePunch' | 'NoPunches' | 'Rest'
+
+export interface RosterRebuildDay {
+  employeeId: number
+  branchId: number
+  workDate: string
+  curExists: boolean
+  curShiftId: number | null
+  curIsRestDay: boolean | null
+  /** The attendance record's status now, null without a record. */
+  recStatus: string | null
+  punchCount: number
+  firstPunch: string | null
+  lastPunch: string | null
+  suggestedShiftId: number | null
+  newExists: boolean
+  newShiftId: number | null
+  newIsRestDay: boolean | null
+  reason: RosterRebuildReason | string
+  changed: boolean
+  needsConfirm: boolean
+  leftAlone: boolean
+}
+
+/** A shift the days of a branch may take, with its hours on the 1st of the month. */
+export interface RosterRebuildShift {
+  branchId: number
+  shiftId: number
+  name: string
+  startTime: string
+  endTime: string
+  crossesMidnight: boolean
+  source: string
+}
+
+export interface RosterRebuildPreview {
+  summary: RosterRebuildSummary
+  branches: RosterRebuildBranch[]
+  employees: RosterRebuildEmployee[]
+  days: RosterRebuildDay[]
+  shifts: RosterRebuildShift[]
+}
+
+export interface RosterRebuildResult {
+  rebuildId: number
+  monthDate: string
+  daysChanged: number
+  daysChosen: number
+  branchesApproved: number
+  branches: number
+  excuseLateEarly: boolean
+  /** False: saved and approved, but the days are worked out again tonight (the result counts are then 0). */
+  finished: boolean
+  daysRederived: number
+  anomaliesExcused: number
+  lateEarlyLeft: number
+  missingPunchesLeft: number
+}
