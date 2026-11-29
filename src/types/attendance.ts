@@ -1585,6 +1585,11 @@ export interface MyAttendance {
   /** 'yyyy-MM' */
   month: string
   today: string
+  /**
+   * Set to "No salary, attendance or roster" (script 124): no attendance and no roster at all, the lists are empty and
+   * the page says so in one line (no "Something wrong?", no next days). Absent from an older API: false.
+   */
+  isExempt?: boolean
   todayPunches: MyPunch[]
   nextDays: MyAttendanceDay[]
   days: MyAttendanceDay[]

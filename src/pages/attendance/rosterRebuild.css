@@ -107,7 +107,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Under a one-punch day's picker, when a night was picked instead of the proposal. */
+/* Under a day-to-confirm's picker: a night picked instead of the proposal, or a rest day picked for a day with a punch. */
 .rebuild-night-hint {
   display: block;
   margin-top: 2px;
@@ -123,9 +123,33 @@
   gap: 12px;
   position: sticky;
   bottom: 0;
+  /* above the pickers scrolling under it: a Select's chevron is positioned with z-index 1 */
+  z-index: 2;
   padding: 12px 0 4px;
   background: var(--mantine-color-body, #fff);
   border-top: 1px solid var(--border);
+}
+
+/* The branch's shifts, when they are all its staffing requirements (otherwise a warning says the same, and more). */
+.rebuild-shift-list {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+/* Somebody with no punch all month: a badge by the name, a sentence under it. */
+.rebuild-nopunch {
+  margin-inline-start: 8px;
+}
+
+.rebuild-nopunch-text {
+  margin: 0 12px 8px;
+  overflow-wrap: anywhere;
+}
+
+/* The days to check, under the result's warning: each a link to Daily attendance. */
+.rebuild-done .rebuild-check-list {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
 }
 
 .rebuild-confirm-actions {

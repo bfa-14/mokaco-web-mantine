@@ -1,9 +1,10 @@
 /**
  * REBUILD A PAST MONTH'S ROSTER FROM ATTENDANCE — the drawer's rules (docs/125_roster_rebuild_from_attendance.sql).
  *
- * The server decides what each day becomes; the page only lets a person pick the shift (or a rest day) of a day with
- * ONE punch, and counts what will change with those picks. A pick equal to the server's proposal is not sent: only
- * the days a person really changed travel as choices.
+ * The server decides what each day becomes; the page only lets a person pick the shift (or a rest day) of a day TO
+ * CONFIRM — one punch, a night whose IN punch is missing, a day longer than any shift — and counts what will change
+ * with those picks. A pick equal to the server's proposal is not sent: only the days a person really changed travel as
+ * choices.
  *
  * No imports but types, no Date parsing of 'yyyy-MM-dd' as UTC: run by `npm test` with nothing but Node.
  */
@@ -11,6 +12,7 @@ import type {
   RosterRebuildBranch,
   RosterRebuildChoice,
   RosterRebuildDay,
+  RosterRebuildEmployee,
   RosterRebuildShift,
 } from '../../types/rosterRebuild'
 
@@ -194,18 +196,67 @@ export function daysOf(days: readonly RosterRebuildDay[], employeeId: number, br
   return days.filter((d) => d.employeeId === employeeId && d.branchId === branchId)
 }
 
-/** The shifts a one-punch day of a branch may take: the branch's list, plus the proposal when it is not on it. */
+/** The source of a shift that is not one of the branch's: the picker offers those after the branch's. */
+export const OTHER = 'Other'
+
+/** The branch's shifts — what a day may be given — with why each is one of them (never the 'Other' ones). */
+export function branchShifts(shifts: readonly RosterRebuildShift[], branchId: number): RosterRebuildShift[] {
+  return shifts.filter((s) => s.branchId === branchId && s.source !== OTHER)
+}
+
+/**
+ * Whether the page should name a branch's shifts and say where they came from: some of them are not its staffing
+ * requirements (the roster being corrected, the records, the punches, or every active shift). A shift the branch works
+ * that none of those knows is never given, so the person checks the list first.
+ */
+export function shiftListToCheck(shifts: readonly RosterRebuildShift[], branchId: number): boolean {
+  return branchShifts(shifts, branchId).some((s) => s.source !== 'Staffing')
+}
+
+/**
+ * The shifts a day to confirm of a branch may take: the branch's first, then every other active shift (any active
+ * shift may be chosen — the person knows a shift the list may lack), plus the proposal when it is on neither.
+ */
 export function shiftChoices(
   shifts: readonly RosterRebuildShift[],
   branchId: number,
   proposalShiftId: number | null,
 ): RosterRebuildShift[] {
-  const list = shifts.filter((s) => s.branchId === branchId)
+  const own = branchShifts(shifts, branchId)
+  const others = shifts.filter((s) => s.branchId === branchId && s.source === OTHER)
+  const list = [...own, ...others]
   if (proposalShiftId != null && !list.some((s) => s.shiftId === proposalShiftId)) {
     const other = shifts.find((s) => s.shiftId === proposalShiftId)
-    if (other) list.push({ ...other, branchId })
+    if (other) list.push({ ...other, branchId, source: OTHER })
   }
   return list
+}
+
+/**
+ * Somebody with no punch all month: every working day becomes a rest day. That usually means "not on the fingerprint
+ * device" rather than "off all month", so the page says so.
+ */
+export function noPunchAllMonth(employee: Pick<RosterRebuildEmployee, 'days' | 'punchedDays'>): boolean {
+  return employee.days > 0 && employee.punchedDays === 0
+}
+
+/**
+ * Whether a person picked a rest day for a day to confirm that has punches. The punch stays: once the day is worked
+ * out again it keeps a missing punch to decide, which only a rest day entered by hand on Daily attendance clears.
+ */
+export function restPickedWithPunch(day: RosterRebuildDay, picks: RebuildPicks): boolean {
+  return day.needsConfirm && day.punchCount > 0 && pickOf(day, picks) === REST
+}
+
+/** Whether a punch (a timestamp) falls after the day it belongs to: a night's out, or a night whose IN is missing. */
+export function punchOnLaterDay(workDate: string, punch: string | null | undefined): boolean {
+  return !!punch && punch.slice(0, 10) > workDate.slice(0, 10)
+}
+
+/** Daily attendance on one day for one person: where a day to check is looked at. */
+export function dailyAttendanceLink(workDate: string, employeeId: number): string {
+  const day = workDate.slice(0, 10)
+  return `/attendance/daily?from=${day}&to=${day}&view=days&employeeId=${employeeId}`
 }
 
 /**

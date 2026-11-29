@@ -10,7 +10,7 @@ export interface RosterRebuildPreviewRequest {
   branchId?: number | null
 }
 
-/** A one-punch day the person changed: a shift, or a rest day (shiftId null). */
+/** A day to confirm the person changed: any active shift, or a rest day (shiftId null). */
 export interface RosterRebuildChoice {
   employeeId: number
   workDate: string
@@ -70,18 +70,21 @@ export interface RosterRebuildEmployee {
   absencesCleared: number
   restDaysWorked: number
   daysAdded: number
+  /** Days with at least one punch; 0 = no punch all month (not on the fingerprint device?). */
+  punchedDays: number
 }
 
 /**
  * Why a day is what it becomes. Left alone: Paid, Manual, Pinned, Dismissed, Decided, Holiday, NoShift. Leave,
- * HalfDayLeave. Two punches or more: Worked, OtherShift, WorkedRestDay, WorkedNoRow, WorkedHoliday. One punch:
- * OnePunch (to confirm). No punch: NoPunches, Rest.
+ * HalfDayLeave. Two punches or more: Worked, OtherShift, WorkedRestDay, WorkedNoRow, WorkedHoliday. To confirm:
+ * OnePunch, NightNoIn (one punch early the next morning: a night whose IN punch is missing), LongDay (punches longer
+ * than any of the branch's shifts by more than 4 hours). No punch: NoPunches, Rest.
  */
 export type RosterRebuildReason =
   | 'Paid' | 'Manual' | 'Pinned' | 'Dismissed' | 'Decided' | 'Holiday' | 'NoShift'
   | 'Leave' | 'HalfDayLeave'
   | 'Worked' | 'OtherShift' | 'WorkedRestDay' | 'WorkedNoRow' | 'WorkedHoliday'
-  | 'OnePunch' | 'NoPunches' | 'Rest'
+  | 'OnePunch' | 'NightNoIn' | 'LongDay' | 'NoPunches' | 'Rest'
 
 export interface RosterRebuildDay {
   employeeId: number
@@ -105,7 +108,11 @@ export interface RosterRebuildDay {
   leftAlone: boolean
 }
 
-/** A shift the days of a branch may take, with its hours on the 1st of the month. */
+/**
+ * Per branch, every active shift with its hours on the 1st of the month. `source` says why it is one of the branch's
+ * shifts — Staffing, Roster, Worked, Punches (the punches fit it and no listed shift) or Active (nothing listed) — or
+ * 'Other' when it is not (the picker of a day to confirm offers those after the branch's).
+ */
 export interface RosterRebuildShift {
   branchId: number
   shiftId: number
@@ -122,6 +129,17 @@ export interface RosterRebuildPreview {
   employees: RosterRebuildEmployee[]
   days: RosterRebuildDay[]
   shifts: RosterRebuildShift[]
+}
+
+/** A day whose punches the attendance places differently from the preview. */
+export interface RosterRebuildDayToCheck {
+  employeeId: number
+  fullName: string
+  branchId: number
+  workDate: string
+  /** The punches the preview gave the day, and the punches the attendance gives it now. */
+  planPunches: number
+  savedPunches: number
 }
 
 export interface RosterRebuildResult {
@@ -143,6 +161,8 @@ export interface RosterRebuildResult {
   missingPunchesLeft: number
   /** Days whose punches the attendance places differently from the preview (0 expected; null = not checked). */
   daysToCheck: number | null
+  /** Those days, named (empty when none, or when they could not be read: the count still says how many). */
+  daysToCheckList?: RosterRebuildDayToCheck[]
   /** The days the run covered: the 1st to yesterday in a month still running. */
   fromDate: string
   toDate: string

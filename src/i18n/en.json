@@ -1575,7 +1575,7 @@
       "button": "Rebuild from attendance…",
       "buttonHint": "Make a past month's roster match the days people really worked, then approve it.",
       "title": "Rebuild the roster from attendance",
-      "intro": "Each day of the month becomes what the punches say: a working day on the shift that starts nearest the first punch, or a rest day when nobody punched. A day with one punch is yours to check. Paid days, days entered by hand and public holidays without punches stay as they are. The month is approved at the end.",
+      "intro": "Each day of the month becomes what the punches say: a working day on the shift that starts nearest the first punch, or a rest day when nobody punched. Days with one punch, nights with no IN punch and days longer than any shift are yours to check. Paid days, days entered by hand and public holidays without punches stay as they are. The month is approved at the end.",
       "month": "Month",
       "branch": "Branch",
       "allBranches": "All branches",
@@ -1589,8 +1589,8 @@
         "working_other": "{{count}} working days",
         "rest_one": "{{count}} rest day",
         "rest_other": "{{count}} rest days",
-        "confirm_one": "{{count}} day with one punch to check",
-        "confirm_other": "{{count}} days with one punch to check",
+        "confirm_one": "{{count}} day to check",
+        "confirm_other": "{{count}} days to check",
         "absences_one": "{{count}} absence removed",
         "absences_other": "{{count}} absences removed",
         "people_one": "{{count}} person",
@@ -1623,6 +1623,25 @@
       "punches_other": "{{count}} punches",
       "pickLabel": "Shift on {{day}}",
       "nightPick": "This shift runs past midnight: once saved, a punch early the next morning counts with this night, not with the next day.",
+      "restPick": "The punch stays: once saved, this rest day keeps a missing punch to decide. Clear it by entering the day as a rest day on Daily attendance.",
+      "nextDay": "{{time}} the next day",
+      "pickGroup": {
+        "branch": "The branch's shifts",
+        "other": "Other shifts"
+      },
+      "shiftList": "Shifts a day of {{branch}} may be given: {{list}}.",
+      "shiftListCheck": "Some of these come from the roster being corrected, the attendance records or the punches, not from the branch's staffing requirements. A shift the branch works that is not listed is never given: add it under Auto-roster → Shifts to cover every day, then show the preview again. A day to check can still be given any shift.",
+      "source": {
+        "Staffing": "staffing requirement",
+        "Roster": "on its roster",
+        "Worked": "worked there",
+        "Punches": "the punches fit it",
+        "Active": "every active shift"
+      },
+      "noPunch": {
+        "badge": "No punch all month",
+        "text": "No punch at all this month: not on the fingerprint device? Every working day becomes a rest day."
+      },
       "person": {
         "line": "Working days {{wb}} → {{wa}} · Rest days {{rb}} → {{ra}}",
         "changes_one": "{{count}} change",
@@ -1648,6 +1667,8 @@
         "WorkedNoRow": "Worked, but not on the roster",
         "WorkedHoliday": "Worked on a public holiday",
         "OnePunch": "One punch: check the shift",
+        "NightNoIn": "A night whose IN punch is missing: its one punch is the next morning's. Check the shift",
+        "LongDay": "Punches longer than any shift (a double shift, or a night split the wrong way): check the shift",
         "NoPunches": "No punch: a rest day",
         "Rest": "No punch: a rest day"
       },
@@ -1680,6 +1701,7 @@
         "toCheck_one": "{{count}} day counts its punches differently from the preview: check it on Daily attendance.",
         "toCheck_other": "{{count}} days count their punches differently from the preview: check them on Daily attendance.",
         "toCheckChoices": "This may simply follow the shifts chosen for days with one punch: a night takes the next morning's punch.",
+        "checkPunches": "punches in the preview {{plan}}, in the attendance now {{saved}}",
         "notFinished": "The roster is saved and approved, but attendance was not worked out again yet.",
         "notExcused": "Late arrivals, early departures and half-day absences were NOT excused yet.",
         "retryHint": "Try again now, or it is done tonight.",
@@ -2213,6 +2235,7 @@
       "subtitle": "Your punches, your shifts and your days, with what HR decided on each.",
       "noEmployeeTitle": "This account has no employee record",
       "noEmployeeText": "Attendance belongs to an employee. Ask HR to link your account to your employee record.",
+      "exempt": "You are set to \"No salary, attendance or roster\": you have no attendance and no roster.",
       "todayTitle": "Today, {{date}}",
       "noPunchToday": "No punch received today yet.",
       "punchIn": "In {{time}}",

@@ -1,14 +1,19 @@
+import i18next from 'i18next'
 import { ApiError } from './client'
 
 /**
- * The one sentence a refused action gets, wherever it is refused.
- *
- * Not translated here, and deliberately: this module is imported by plain functions and service
- * layers that have no hook and no component, so a t() call would need a TFunction threaded through
- * every caller in the app. The string is the same in both languages' terms — a page that wants the
- * translated form renders {@link AccessDenied}, which does have the hook.
+ * The one sentence a refused action gets, wherever it is refused (English: the fallback before the app's translations
+ * are loaded). {@link getErrorMessage} gives it in the app's language (`access.forbiddenAction`) through the i18next
+ * instance itself, which needs no hook: an Arabic screen used to show this English sentence on every 403.
  */
 export const FORBIDDEN_MESSAGE = "You don't have permission for this action"
+
+/** {@link FORBIDDEN_MESSAGE} in the app's language, or as it is when no translation is loaded (a plain test, the start). */
+export function forbiddenMessage(): string {
+  if (!i18next.isInitialized) return FORBIDDEN_MESSAGE
+  const text = i18next.t('access.forbiddenAction', { defaultValue: FORBIDDEN_MESSAGE })
+  return typeof text === 'string' && text.length > 0 ? text : FORBIDDEN_MESSAGE
+}
 
 /** Is this the API refusing on permission grounds, rather than any other failure? */
 export function isForbidden(error: unknown): boolean {
@@ -34,7 +39,7 @@ export function getErrorMessage(
   fallback = 'Something went wrong. Please try again.',
 ): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) return FORBIDDEN_MESSAGE
+    if (error.status === 403) return forbiddenMessage()
     return error.message || fallback
   }
   if (error instanceof Error) {

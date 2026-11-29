@@ -7,6 +7,7 @@ import { employeesService } from '../../services/hrService'
 import { getErrorMessage } from '../../api/errorMessage'
 import { useAuth } from '../../auth/useAuth'
 import { PERMISSION } from '../../auth/routeAccess'
+import { currentLocale } from '../../i18n'
 import { fmtDateTime } from './hrFormat'
 import { exemptCountLines } from './exemptRules'
 import type { EmployeeExemptChange } from '../../types/hr'
@@ -32,7 +33,7 @@ export function ExemptCard({
   isExempt: boolean
   onChanged: () => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { hasPermission } = useAuth()
   const canSet = hasPermission(PERMISSION.EMP_EXEMPT_SET)
 
@@ -126,7 +127,7 @@ export function ExemptCard({
             <Table.Tbody>
               {history.map((h) => (
                 <Table.Tr key={h.exemptLogId}>
-                  <Table.Td>{fmtDateTime(h.changedAtUtc, i18n.language)}</Table.Td>
+                  <Table.Td>{fmtDateTime(h.changedAtUtc, currentLocale())}</Table.Td>
                   <Table.Td>{t(h.isExempt ? 'hr.exempt.historyOn' : 'hr.exempt.historyOff')}</Table.Td>
                   <Table.Td>{h.changedByName ?? t('hr.exempt.historySystem')}</Table.Td>
                   <Table.Td>{h.note ?? ''}</Table.Td>

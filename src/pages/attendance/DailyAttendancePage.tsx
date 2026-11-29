@@ -1390,7 +1390,8 @@ export default function DailyAttendancePage() {
 
 
   const navigate = useNavigate()
-  const [employeeId, setEmployeeId] = useState<number | null>(null)
+  /* A link can open one person's days (?employeeId=, the roster rebuild's days to check); the picker changes it from there. */
+  const [employeeId, setEmployeeId] = useState<number | null>(() => Number(searchParams.get('employeeId')) || null)
   const [branchId, setBranchId] = useState<number | null>(null)
   /* Which question the page is answering: who is here today, the processor's days, or the machines'
      raw punches. A phone opens on Today (the question a manager on the floor has); a link can ask for a
