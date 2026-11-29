@@ -826,7 +826,8 @@
       "neverIn": "Punched out at {{time}}, but never punched in.",
       "none": "No punches at all on a day that was rostered.",
       "unpaired": "Punches at {{in}} and {{out}} could not be paired into a worked interval.",
-      "leftOver": "The ins and outs do not match up — {{count}} complete interval(s) were found, but some punches were left over."
+      "leftOver": "The ins and outs do not match up — {{count}} complete interval(s) were found, but some punches were left over.",
+      "restDayPunch": "One punch, at {{time}}, on a rest day: nobody was due to work, so nothing is missing. It is usually the end of the night before (on the 1st, last month's last night). If the day was not worked, enter it as a rest day."
     },
     "anomalies": {
       "title": "Anomalies",
@@ -873,7 +874,19 @@
       "lateIsMissingInRow": "Its one punch is the time out: Correct time enters the missing time in.",
       "note": {
         "rebuildExcused": "Excused when the roster was rebuilt from attendance (#{{id}}).",
-        "rebuildNightNoIn": "Not excused when the roster was rebuilt from attendance (#{{id}}): the night's IN punch is missing, its one punch is the next morning's. Enter the missing time in."
+        "rebuildNightNoIn": "Not excused when the roster was rebuilt from attendance (#{{id}}): the night's IN punch is missing, its one punch is the next morning's. Enter the missing time in.",
+        "rebuildLoneOut": "Not excused when the roster was rebuilt from attendance (#{{id}}): the day's one punch is nearer the shift's end than its start, so it is the time out and the time in is missing. Enter the missing time in.",
+        "rebuildPrevNightWorked": "Roster rebuilt from attendance (#{{id}}): the first punch of this day, {{time}}, is the end of last month's last night. Enter this day on Daily attendance with its own times.",
+        "rebuildPrevNightRest": "Roster rebuilt from attendance (#{{id}}): this day's one punch, {{time}}, is the end of last month's last night. Enter this day as a rest day on Daily attendance.",
+        "reopenedPunch": "The punch changed after this was decided (it was {{decision}}, {{minutes}}, {{side}} {{from}} → {{to}}): decide again.",
+        "reopenedShift": "The shift changed after this was decided (it was {{decision}}, {{minutes}}, {{side}} {{from}} → {{to}}): decide again.",
+        "earlier": "Earlier note: {{note}}",
+        "side": {
+          "in": "in",
+          "out": "out",
+          "start": "shift start",
+          "end": "shift end"
+        }
       },
       "actions": {
         "excuse": "Excuse",
@@ -932,7 +945,9 @@
         "outAlsoMissing": "This day's time out is missing too. Enter it first, with Correct time on its Missing punch row: correcting the time in alone leaves the day with no time out and no time worked.",
         "confirmExcuse": "Excuse",
         "confirmDeduct": "Deduct",
-        "confirmCorrect": "Save corrected time"
+        "confirmCorrect": "Save corrected time",
+        "noShiftLone": "No shift that day: a time after the punch makes it a worked day. If the day was not worked (a rest day, the end of the night before), enter it as a rest day on Daily attendance instead: View, Edit day, Status Rest day, Override this day.",
+        "openDaily": "Open Daily attendance for this day"
       },
       "saved": {
         "Excused": "{{name}}, {{date}}: excused — {{minutes}} stay covered.",
@@ -1640,7 +1655,7 @@
       "nightPick": "This shift runs past midnight: once saved, a punch early the next morning counts with this night, not with the next day.",
       "dayPickNight": "Its one punch is the next morning's: with this shift it counts on the next day, and this day keeps no punch.",
       "conflict": "The roster or the attendance changed since the preview, or a roster request is waiting on the month: show the preview again.",
-      "restPick": "The punch stays: once saved, this rest day keeps a missing punch to decide. Clear it by entering the day as a rest day on Daily attendance.",
+      "restPick": "The punch stays: once saved, this rest day keeps a missing punch to decide. Clear it on Daily attendance: View, then Enter as a rest day (or Edit day, Status Rest day, Override this day).",
       "nextDay": "{{time}} the next day",
       "pickGroup": {
         "branch": "The branch's shifts",
@@ -1690,7 +1705,8 @@
         "PrevNightOut": "One punch early on the 1st: probably the end of the night of the last day of the month before, which this month cannot change. A rest day is suggested",
         "LongDay": "Punches longer than any shift (a double shift, or a night split the wrong way): check the shift",
         "NoPunches": "No punch: a rest day",
-        "Rest": "No punch: a rest day"
+        "Rest": "No punch: a rest day",
+        "PrevNightOutWorked": "The 1st's first punch, {{time}}, is probably the end of the night of the last day of the month before: it is left out, and the day is read from its other punches. Once saved, that punch still counts with this day, so the result names it to check: enter the day on Daily attendance with its own times (or save that night on the month before's roster first, then rebuild again)"
       },
       "empty": "No day to show here.",
       "excuse": "Excuse all late arrivals, early departures and half-day absences of this month",
@@ -1726,7 +1742,8 @@
         "notExcused": "Late arrivals, early departures and half-day absences were NOT excused yet.",
         "retryHint": "Try again now, or it is done tonight.",
         "retry": "Try again",
-        "retrying": "Trying again…"
+        "retrying": "Trying again…",
+        "checkPrevNight": "Its first punch is the end of last month's last night: enter the day there with its own times."
       },
       "allBranchesInSentence": "all branches",
       "notRebuilt": "The days from {{from}} to the end of the month are not rebuilt: the month is approved with them as they are.",
@@ -1892,8 +1909,8 @@
       "titleIn": "Enter the time in — {{name}}, {{date}}",
       "shift": "Shift that day: {{start}}–{{end}}.",
       "timeHint": "Opened on the shift's time. Change it to the real time. The machine's punches are kept; the day is worked out again at once.",
-      "notePlaceholder": "For example: the manager confirmed she left at 23:00.",
-      "notePlaceholderIn": "For example: the manager confirmed he arrived at 22:00.",
+      "notePlaceholder": "For example: the manager confirmed when they left.",
+      "notePlaceholderIn": "For example: the manager confirmed when they arrived.",
       "save": "Save the time",
       "noAnomaly": "This day has no open missing punch to fill in (it may already be corrected, or the punches are uneven in the middle of the day). Use a correction instead: it is logged and applies once approved.",
       "useCorrection": "Raise a correction",
@@ -1901,7 +1918,10 @@
       "enterIn": "Enter time in",
       "enterTitle": "Fill in the missing punch in one step. The day is worked out again at once.",
       "loneIsOut": "Its one punch, {{time}}, is nearer the end of the shift: it counts as the time out, and the time you enter as the time in.",
-      "loneIsIn": "Its one punch, {{time}}, is nearer the start of the shift: it counts as the time in, and the time you enter as the time out."
+      "loneIsIn": "Its one punch, {{time}}, is nearer the start of the shift: it counts as the time in, and the time you enter as the time out.",
+      "timeHintNoShift": "No shift that day, so the field opens empty: enter the date and the real time. A time after the punch makes the day a worked day.",
+      "restDay": "Enter as a rest day",
+      "restDayTitle": "Opens Edit day with the status Rest day and no times: the punch is not counted, and the missing punch is cleared."
     },
     "rosterDay": {
       "byDay": "By day",
@@ -2987,7 +3007,16 @@
       },
       "saved": "Salary saved.",
       "ended": "Component ended.",
-      "empty": "No salary components yet."
+      "empty": "No salary components yet.",
+      "col": {
+        "component": "Component",
+        "actions": "Actions"
+      },
+      "componentType": "Component type",
+      "componentTypeRequired": "Component type is required.",
+      "amountNumber": "Amount must be a number.",
+      "currencyRequired": "Currency is required.",
+      "startRequired": "Start date is required."
     },
     "reference": {
       "active": "Active",
@@ -3158,6 +3187,41 @@
         "by": "By",
         "note": "Note",
         "removed": "Removed"
+      }
+    },
+    "leaveLedger": {
+      "balance": "Balance",
+      "print": "Print balances",
+      "printTitle": "Open the printable leave-balance report for this employee.",
+      "noBalance": "No leave balance yet.",
+      "ledger": "Ledger",
+      "post": "Post movement",
+      "postTitle": "Post a leave movement",
+      "postButton": "Post",
+      "noMovements": "No movements yet.",
+      "daysLabel": "Days (negative for usage)",
+      "effectiveDate": "Effective date",
+      "noteLabel": "Note (optional)",
+      "leaveTypeRequired": "Leave type is required.",
+      "daysNumber": "Days must be a number.",
+      "dateRequired": "Date is required.",
+      "posted": "Movement posted.",
+      "confirmDelete": "Delete this {{movement}} movement (days: {{days}})?",
+      "confirmDeleteTitle": "Confirm delete",
+      "deleted": "Deleted.",
+      "col": {
+        "leaveType": "Leave type",
+        "type": "Type",
+        "movement": "Movement",
+        "days": "Days",
+        "note": "Note",
+        "actions": "Actions"
+      },
+      "movement": {
+        "Accrual": "Accrual",
+        "Usage": "Usage",
+        "CarryOver": "Carry-over",
+        "Adjustment": "Adjustment"
       }
     }
   },

@@ -272,7 +272,10 @@ export function RosterRebuildDrawer({
           )}
         </span>
         <span className="rebuild-day-why">
-          {t(`attendance.rosterRebuild.reason.${day.reason}`, { defaultValue: day.reason })}
+          {t(`attendance.rosterRebuild.reason.${day.reason}`, {
+            defaultValue: day.reason,
+            time: day.prevNightOutPunch ? clock(day.prevNightOutPunch) : '',
+          })}
         </span>
       </div>
     )
@@ -332,6 +335,7 @@ export function RosterRebuildDrawer({
                         </Link>{' '}
                         <span className="hint">
                           {t('attendance.rosterRebuild.done.checkPunches', { plan: d.planPunches, saved: d.savedPunches })}
+                          {d.prevNightOut && <> {t('attendance.rosterRebuild.done.checkPrevNight')}</>}
                         </span>
                       </li>
                     ))}

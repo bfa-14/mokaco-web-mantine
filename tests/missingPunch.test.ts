@@ -11,6 +11,7 @@ import {
   loneSwapped,
   missingSide,
   prefillTime,
+  restDayLonePunch,
 } from '../src/pages/attendance/missingPunch.ts'
 
 test('the missing side', () => {
@@ -36,8 +37,21 @@ test('the anomaly to correct: this day, a missing punch, not already corrected',
 test('the field opens on the shift time of the missing side', () => {
   assert.equal(prefillTime(a({}), 'out'), '2026-11-13T16:00:00')
   assert.equal(prefillTime(a({ punchIn: null, punchOut: '2026-11-13T16:05:00' }), 'in'), '2026-11-13T08:00:00')
-  // no shift (a month that is not approved): the punch that is there, for its date
-  assert.equal(prefillTime(a({ shiftEnd: null }), 'out'), '2026-11-13T08:03:00')
+  // no shift (a rest day, a month that is not approved): empty - the punch's own time was refused by the server (a time
+  // out at the punch's time is not after the time in: a rest day's 06:05 opened "Enter time out" on 06:05)
+  assert.equal(prefillTime(a({ shiftStart: null, shiftEnd: null }), 'out'), null)
+  assert.equal(prefillTime(a({ shiftStart: null, shiftEnd: null, punchIn: null, punchOut: '2026-11-13T16:05:00' }), 'in'), null)
+})
+
+test('a rest day holding one punch has no time to enter: it is entered as a rest day', () => {
+  const rest = { status: 'RestDay', firstInUtc: '2026-11-01T06:05:00', lastOutUtc: null, hasAnomaly: true }
+  assert.equal(restDayLonePunch(rest), true)
+  assert.equal(restDayLonePunch({ ...rest, firstInUtc: null, lastOutUtc: '2026-11-01T06:05:00' }), true)
+  // a working day, both punches, no punch, or nothing flagged: not this
+  assert.equal(restDayLonePunch({ ...rest, status: 'Present' }), false)
+  assert.equal(restDayLonePunch({ ...rest, lastOutUtc: '2026-11-01T14:00:00' }), false)
+  assert.equal(restDayLonePunch({ ...rest, firstInUtc: null }), false)
+  assert.equal(restDayLonePunch({ ...rest, hasAnomaly: false }), false)
 })
 
 /* A night whose IN punch is missing (the roster rebuild's NightNoIn): its one punch, the next morning's 06:02, is stored
@@ -116,6 +130,36 @@ test('the roster rebuild\'s notes are known; any other note is shown as written'
   )
   assert.equal(knownAnomalyNote('Punch corrected to 2026-11-13 15:00.'), null)
   assert.equal(knownAnomalyNote(null), null)
+})
+
+test('the rebuild\'s later notes are known too: a lone punch that is the time out, the 1st\'s punch from last month\'s night', () => {
+  assert.deepEqual(
+    knownAnomalyNote("Not excused when the roster was rebuilt from attendance (#5): the day's one punch is nearer the shift's end than its start - it is the time out, and the time in is missing. Enter the missing IN."),
+    { key: 'rebuildLoneOut', id: 5 },
+  )
+  assert.deepEqual(
+    knownAnomalyNote("Roster rebuilt from attendance (#7): the first punch of this day, 06:05, is the end of last month's last night. Enter this day on Daily attendance with its own times."),
+    { key: 'rebuildPrevNightWorked', id: 7, time: '06:05' },
+  )
+  assert.deepEqual(
+    knownAnomalyNote("Roster rebuilt from attendance (#7): this day's one punch, 05:55, is the end of last month's last night. Enter this day as a rest day on Daily attendance."),
+    { key: 'rebuildPrevNightRest', id: 7, time: '05:55' },
+  )
+})
+
+test('a decision taken back because the punch or the shift changed is known, with the earlier note kept as written', () => {
+  // scripts 83 / 100: the rebuild excused the late arrival, HR then entered the real IN and 20 minutes reopened
+  assert.deepEqual(
+    knownAnomalyNote('The punch changed after this was decided (was Excused, 475 min, in 22:55 \u2192 15:20) \u2014 decide again. Earlier note: Excused when the roster was rebuilt from attendance (#1).'),
+    { key: 'reopenedPunch', decision: 'Excused', minutes: 475, side: 'in', from: '22:55', to: '15:20', earlier: 'Excused when the roster was rebuilt from attendance (#1).' },
+  )
+  assert.deepEqual(
+    knownAnomalyNote('The shift changed after this was decided (was Deducted, 30 min, end 16:00 \u2192 none) \u2014 decide again.'),
+    { key: 'reopenedShift', decision: 'Deducted', minutes: 30, side: 'end', from: '16:00', to: null },
+  )
+  // the earlier note is read again by the caller: here, one of the rebuild's
+  const reopened = knownAnomalyNote('The punch changed after this was decided (was Excused, 5 min, out none \u2192 16:00) \u2014 decide again. Earlier note: Late, agreed.')
+  assert.equal(reopened && 'earlier' in reopened ? reopened.earlier : null, 'Late, agreed.')
 })
 
 test('correcting a late IN while the out is missing too is flagged: the time out is entered first', () => {

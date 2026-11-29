@@ -1475,9 +1475,21 @@ a.pipeline-stat:hover {
   white-space: nowrap;
 }
 
-/* A note under an undecided anomaly (the roster rebuild says why it left it): wraps, unlike the decider's line. */
-.decision-note {
+/* The decision column holds a badge and, under an undecided row, a note: a width of its own, so a long note does not
+   squeeze it to a few words a line (and push the actions past the card's edge). */
+.decision-cell {
   display: block;
+  min-width: 170px;
+}
+
+/* A note under an undecided anomaly (the roster rebuild says why it left it): wraps, unlike the decider's line, on two
+   lines at most - the whole note is in its tooltip and in the dialog. */
+.decision-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   color: #6f6b62;
   font-size: 12px;
   margin-top: 2px;

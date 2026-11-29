@@ -37,6 +37,17 @@ export function fmtDate(v: string | null | undefined): string {
   return v ? v.slice(0, 10) : ''
 }
 
+/**
+ * A calendar day (a hire date, '2020-01-01T00:00:00') in the app's day-first shape, '01/01/2020' - the shape of the date
+ * pickers, the attendance pages and {@link fmtDayTime}. Reshuffles the string (no time zone: it is a day, not a moment).
+ * Missing reads as empty.
+ */
+export function fmtDay(v: string | null | undefined): string {
+  if (!v) return ''
+  const [year, month, day] = v.slice(0, 10).split('-')
+  return year && month && day ? `${day}/${month}/${year}` : v
+}
+
 /** A byte count as B / KB / MB. Missing reads as 0 B rather than throwing on .toFixed. */
 export function fmtBytes(bytes: MaybeNumber): string {
   const n = bytes ?? 0
