@@ -175,7 +175,19 @@ export default function RolesPage() {
         ),
       }),
       columnHelper.accessor('roleId', { header: t('security.roles.cols.id') }),
-      columnHelper.accessor('name', { header: t('security.roles.cols.name') }),
+      // The Owner and the Admin carry a badge: they hold every permission, always (script 126).
+      columnHelper.accessor('name', {
+        header: t('security.roles.cols.name'),
+        cell: (info) =>
+          info.row.original.fullAccess ? (
+            <span>
+              {info.getValue()}{' '}
+              <span className="badge" title={t('security.fullAccess.note')}>{t('security.fullAccess.badge')}</span>
+            </span>
+          ) : (
+            info.getValue()
+          ),
+      }),
       // A user-defined role prints an EMPTY cell here, so only 'System' is on offer — picking it
       // is the one useful narrowing, and the cleared filter is "all roles".
       columnHelper.accessor('isSystem', {
@@ -211,8 +223,14 @@ export default function RolesPage() {
               variant="subtle"
               size="compact-sm"
               leftSection={<IconPencil size={14} />}
-              disabled={role.isSystem}
-              title={role.isSystem ? t('security.roles.systemLocked') : t('security.roles.edit')}
+              disabled={role.isSystem || role.fullAccess === true}
+              title={
+                role.isSystem
+                  ? t('security.roles.systemLocked')
+                  : role.fullAccess
+                    ? t('security.fullAccess.keepName')
+                    : t('security.roles.edit')
+              }
               onClick={() => openEdit(role)}
             >
               {t('common.edit')}
