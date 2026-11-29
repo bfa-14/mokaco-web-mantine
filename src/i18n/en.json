@@ -2629,6 +2629,10 @@
         "Attendance": "Attendance",
         "Full": "Full salary"
       },
+      "inline": {
+        "Attendance": "by attendance",
+        "Full": "on full salary"
+      },
       "column": "Basis",
       "change": "Change…",
       "useRun": "Same as the run ({{basis}})",
@@ -2637,7 +2641,7 @@
       "others_other": "{{count}} people set otherwise",
       "reason": "Reason (the Owner reads it before approving)",
       "attendanceHint": "Unpaid leave, sick-pay tiers, absences and short days, unpaid public holidays and exit permissions beyond the balance are deducted.",
-      "fullHint": "None of those is deducted. NSSF, income tax, advances, adjustments, tips, expense refunds, approved overtime and holiday work stay. Someone hired or leaving during the month is paid from the hiring day or to the last day.",
+      "fullHint": "Unpaid leave, sick-pay tiers, absences and short days, unpaid public holidays and exit permissions beyond the balance are not deducted. NSSF, income tax, advances, adjustments, tips, expense refunds, approved overtime and holiday work stay. Someone hired or leaving during the month is paid from the hiring day or to the last day.",
       "fullNoBlock": "On full salary, attendance does not stop this run from being created or approved.",
       "createWorkaround": "You can create it on full salary, then switch people back to attendance.",
       "payslipNote": "Paid on full salary for this month: attendance and unpaid leave were not deducted.",

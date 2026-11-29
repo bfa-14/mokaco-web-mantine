@@ -157,4 +157,11 @@
   .pr-touch { min-height:44px; }
   .pr-actions { flex-wrap:wrap; }
   .pr-change-amounts { white-space:normal; }
+  /* the lines: Qty, Rate and Source make way for the amount, the currency and the pencil (the notes say the days and
+     hours; print is never this narrow) */
+  .pr-lines { font-size:13px; }
+  .pr-lines > thead > tr > th, .pr-lines > tbody > tr > td { padding:4px 5px; }
+  .pr-lines:not(.pr-shortdays) > thead > tr > th:nth-child(3), .pr-lines:not(.pr-shortdays) > tbody > tr > td:nth-child(3),
+  .pr-lines:not(.pr-shortdays) > thead > tr > th:nth-child(4), .pr-lines:not(.pr-shortdays) > tbody > tr > td:nth-child(4),
+  .pr-lines:not(.pr-shortdays) > thead > tr > th:nth-child(7), .pr-lines:not(.pr-shortdays) > tbody > tr > td:nth-child(7) { display:none; }
 }

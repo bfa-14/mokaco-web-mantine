@@ -445,7 +445,7 @@ export function RunChangesList({ changes, link = true, history = false }: { chan
             <li key={`b${p.employeeId}`} className={p.byPersonPaid ? 'pr-change pr-change-red' : p.isExempt ? 'pr-change pr-change-grey' : 'pr-change'}>
               <div className="pr-change-head">
                 <b>{link && p.payslipId ? <Link to={`/payroll/payslips/${p.payslipId}`}>{p.employeeName}</Link> : p.employeeName}</b>
-                {' · '}{t('payroll.changes.personBasis', { basis: t(`payroll.basis.${basisKey(p.basis)}`) })}
+                {' · '}{t('payroll.changes.personBasis', { basis: t(`payroll.basis.inline.${basisKey(p.basis)}`) })}
                 {p.isExempt && <> <span className="pr-state pr-state-Exempt">{t('payroll.changes.state.Exempt')}</span></>}
               </div>
               {p.reason && <div className="pr-change-reason">“{p.reason}”</div>}

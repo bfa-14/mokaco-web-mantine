@@ -361,8 +361,8 @@ export default function PayslipPage() {
 
         {CATEGORY_ORDER.map((cat) => {
           const rows = lines.filter((l) => l.category === cat)
-          const gone = removed.filter((e) => (e.category ?? '') === cat)
-          if (rows.length === 0 && gone.length === 0) return null
+          const removedHere = removed.filter((e) => (e.category ?? '') === cat)
+          if (rows.length === 0 && removedHere.length === 0) return null
           return (
             <div key={cat} className="pr-lines-block">
               <div className="pr-card-title">{CATEGORY_TITLES[cat]}</div>
@@ -422,7 +422,7 @@ export default function PayslipPage() {
                     )
                   })}
                   {/* script 128: lines removed by an edit to 0 (no-print; the employee never sees them) */}
-                  {gone.map((e) => (
+                  {removedHere.map((e) => (
                     <Fragment key={`gone${e.lineEditId}`}>
                       <tr className="pr-line-removed no-print">
                         <td>{e.componentName} <span className="pr-edited-badge">{t('payroll.edit.removedBadge')}</span></td>
