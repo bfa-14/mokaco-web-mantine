@@ -219,11 +219,11 @@ export function SalaryComponentsTab({
     const errors: typeof fieldErrors = {}
     // Coerced HERE, once — the box holds raw text until now so a decimal can actually be typed.
     const amount = parseDecimal(form.amount)
-    if (form.componentTypeId == null) errors.componentTypeId = 'Component type is required'
+    if (form.componentTypeId == null) errors.componentTypeId = t('hr.salaryComponents.componentTypeRequired')
     // A zero is the server's to refuse, with its own sentence: to remove a component, END it.
-    if (amount == null) errors.amount = 'Amount must be a number'
-    if (!form.currencyCode) errors.currencyCode = 'Currency is required'
-    if (!form.effectiveFrom) errors.effectiveFrom = 'Start date is required'
+    if (amount == null) errors.amount = t('hr.salaryComponents.amountNumber')
+    if (!form.currencyCode) errors.currencyCode = t('hr.salaryComponents.currencyRequired')
+    if (!form.effectiveFrom) errors.effectiveFrom = t('hr.salaryComponents.startRequired')
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0 || amount == null) return
     setServerError(null)
@@ -267,26 +267,26 @@ export function SalaryComponentsTab({
   // Column defs are rebuilt per render on purpose — the action cells close over the current row
   // handlers. This table is small.
   const columns = [
-    columnHelper.accessor('componentName', { header: 'Component' }),
+    columnHelper.accessor('componentName', { header: t('hr.salaryComponents.col.component') }),
     columnHelper.accessor('amount', {
-      header: 'Amount',
+      header: t('common.amount'),
       // 'right', not alignEnd() — a FIGURE column: digits keep a fixed edge in both directions.
       cell: (c) => <div style={{ textAlign: 'right' }}>{fmtNumber(c.getValue())}</div>,
       meta: { filterText: fmtNumber },
     }),
     columnHelper.accessor('currencyCode', {
-      header: 'Currency',
+      header: t('common.currency'),
       size: 100,
       meta: { filterOptions: optionsFrom(rows, (r) => r.currencyCode) },
     }),
     columnHelper.accessor('effectiveFrom', {
-      header: 'From',
+      header: t('common.from'),
       size: 130,
       cell: (c) => fmtDate(c.getValue()),
       meta: { filterText: fmtDate },
     }),
     columnHelper.accessor('effectiveTo', {
-      header: 'To',
+      header: t('common.to'),
       size: 130,
       cell: (c) => fmtDate(c.getValue()),
       meta: { filterText: fmtDate },
@@ -301,7 +301,7 @@ export function SalaryComponentsTab({
       ? [
           columnHelper.display({
             id: 'actions',
-            header: 'Actions',
+            header: t('hr.salaryComponents.col.actions'),
             size: 230,
             cell: (c) => {
               const row = c.row.original
@@ -374,7 +374,7 @@ export function SalaryComponentsTab({
         centered
       >
         <div className="form-field">
-          <label className="form-label">Component type</label>
+          <label className="form-label">{t('hr.salaryComponents.componentType')}</label>
           <Select
             data={typeOptions.map((ct) => ({ value: String(ct.componentTypeId), label: ct.name }))}
             value={form.componentTypeId != null ? String(form.componentTypeId) : null}
@@ -388,7 +388,7 @@ export function SalaryComponentsTab({
 
         <div className="form-grid">
           <div className="form-field">
-            <label className="form-label">Amount</label>
+            <label className="form-label">{t('common.amount')}</label>
             <NumberInput
               value={form.amount}
               min={0}
@@ -412,7 +412,7 @@ export function SalaryComponentsTab({
           </div>
 
           <div className="form-field">
-            <label className="form-label">Currency</label>
+            <label className="form-label">{t('common.currency')}</label>
             <Select
               data={currencies.map((c) => ({ value: c.currencyCode, label: c.currencyCode }))}
               value={form.currencyCode || null}

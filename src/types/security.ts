@@ -92,6 +92,8 @@ export interface Role {
   roleId: number
   name: string
   isSystem: boolean
+  /** The Owner or the Admin: holds every permission, always (script 126); shown ticked and locked. */
+  fullAccess?: boolean
   createdAt: string
   createdBy: number | null
   modifiedAt: string | null

@@ -10,7 +10,7 @@
  * which is kept separate so Fast Refresh keeps working.
  */
 import { t } from '../../i18n/t'
-import { loneInWording } from './missingPunch'
+import { loneInWording, restDayLonePunch } from './missingPunch'
 import { currentLocale } from '../../i18n'
 import './attendance.css'
 
@@ -170,6 +170,11 @@ export function describeAnomaly(
 ): string {
   const { firstInUtc, lastOutUtc, punchPairs } = record
 
+  /* A rest day holding one punch: nobody was due, so nothing is "missing" - the punch is the stray one (the end of the
+     night before, often last month's last night on the 1st, or a punch by mistake on a day off). */
+  if (restDayLonePunch(record)) {
+    return t('attendance.anomalyText.restDayPunch', { time: formatTime(firstInUtc ?? lastOutUtc) })
+  }
   if (firstInUtc && !lastOutUtc) {
     const wording = loneInWording(record, side)
     if (wording === 'noInNextDay') return t('attendance.anomalyText.noInNextDay', { time: formatTime(firstInUtc) })

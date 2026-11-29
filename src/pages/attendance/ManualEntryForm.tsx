@@ -99,11 +99,17 @@ export function ManualEntryForm({
   conflictsWith,
   onSaved,
   onCancel,
+  asRestDay = false,
 }: {
   employees: EmployeeListItem[]
   branches: Branch[]
   /** The day being overridden, or null when adding a fresh one. */
   existing: AttendanceRecord | null
+  /**
+   * Opened to enter the day as a REST DAY: the status Rest day and no times (a rest day holding one stray punch - the end
+   * of the night before - is cleared so; a time out after that punch would make it a worked day).
+   */
+  asRestDay?: boolean
   /**
    * Looks for a machine-read record already on this employee-day. Used to WARN — never to block:
    * replacing a punch-based day is a legitimate thing to do, it just should not be a surprise.
@@ -127,11 +133,11 @@ export function ManualEntryForm({
       ? {
           employeeId: existing.employeeId,
           workDate: existing.workDate.slice(0, 10),
-          firstInUtc: existing.firstInUtc,
-          lastOutUtc: existing.lastOutUtc,
+          firstInUtc: asRestDay ? null : existing.firstInUtc,
+          lastOutUtc: asRestDay ? null : existing.lastOutUtc,
           exitMinutes: existing.exitActualMinutes,
           exitApprovedMins: existing.exitApprovedMinutes,
-          status: existing.status,
+          status: asRestDay ? 'RestDay' : existing.status,
           branchId: existing.branchId,
           hrNote: '',
         }

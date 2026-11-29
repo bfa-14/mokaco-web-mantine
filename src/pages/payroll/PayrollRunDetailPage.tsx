@@ -17,6 +17,7 @@ import { useLiveEnabled } from '../../live/useLiveSettings'
 import { payrollRunsService } from '../../services/payrollService'
 import type { PayBasis, PayrollRunChanges, PayrollRunDetail, PayrollRunStaleness, PayslipRow } from '../../types/payroll'
 import { dateTime } from '../workflow/workflowFormat'
+import { SisPostingCard } from './SisPostingCard'
 import {
   approveBody, canOfferApprove, dayAfter, earlyLockCutoff, isEarlyLock, summarizeStaleness,
 } from './payrollRunRules'
@@ -430,6 +431,10 @@ export default function PayrollRunDetailPage() {
           )}
         </div>
       )}
+
+      {/* SCRIPT 127: the run's posting to the SIS expenses - automatic after the approval; the card shows where it
+          stands, the rows, and Retry / Post to SIS for whoever may. It renders nothing for a draft. */}
+      <SisPostingCard runId={runId} runStatus={h.status} />
 
       {/* actions by status — an approved run renders none of these */}
       {error && <div className="wf-balance-warn">{error}</div>}

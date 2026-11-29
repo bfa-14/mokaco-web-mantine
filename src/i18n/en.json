@@ -826,7 +826,8 @@
       "neverIn": "Punched out at {{time}}, but never punched in.",
       "none": "No punches at all on a day that was rostered.",
       "unpaired": "Punches at {{in}} and {{out}} could not be paired into a worked interval.",
-      "leftOver": "The ins and outs do not match up — {{count}} complete interval(s) were found, but some punches were left over."
+      "leftOver": "The ins and outs do not match up — {{count}} complete interval(s) were found, but some punches were left over.",
+      "restDayPunch": "One punch, at {{time}}, on a rest day: nobody was due to work, so nothing is missing. It is usually the end of the night before (on the 1st, last month's last night). If the day was not worked, enter it as a rest day."
     },
     "anomalies": {
       "title": "Anomalies",
@@ -873,7 +874,19 @@
       "lateIsMissingInRow": "Its one punch is the time out: Correct time enters the missing time in.",
       "note": {
         "rebuildExcused": "Excused when the roster was rebuilt from attendance (#{{id}}).",
-        "rebuildNightNoIn": "Not excused when the roster was rebuilt from attendance (#{{id}}): the night's IN punch is missing, its one punch is the next morning's. Enter the missing time in."
+        "rebuildNightNoIn": "Not excused when the roster was rebuilt from attendance (#{{id}}): the night's IN punch is missing, its one punch is the next morning's. Enter the missing time in.",
+        "rebuildLoneOut": "Not excused when the roster was rebuilt from attendance (#{{id}}): the day's one punch is nearer the shift's end than its start, so it is the time out and the time in is missing. Enter the missing time in.",
+        "rebuildPrevNightWorked": "Roster rebuilt from attendance (#{{id}}): the first punch of this day, {{time}}, is the end of last month's last night. Enter this day on Daily attendance with its own times.",
+        "rebuildPrevNightRest": "Roster rebuilt from attendance (#{{id}}): this day's one punch, {{time}}, is the end of last month's last night. Enter this day as a rest day on Daily attendance.",
+        "reopenedPunch": "The punch changed after this was decided (it was {{decision}}, {{minutes}}, {{side}} {{from}} → {{to}}): decide again.",
+        "reopenedShift": "The shift changed after this was decided (it was {{decision}}, {{minutes}}, {{side}} {{from}} → {{to}}): decide again.",
+        "earlier": "Earlier note: {{note}}",
+        "side": {
+          "in": "in",
+          "out": "out",
+          "start": "shift start",
+          "end": "shift end"
+        }
       },
       "actions": {
         "excuse": "Excuse",
@@ -932,7 +945,9 @@
         "outAlsoMissing": "This day's time out is missing too. Enter it first, with Correct time on its Missing punch row: correcting the time in alone leaves the day with no time out and no time worked.",
         "confirmExcuse": "Excuse",
         "confirmDeduct": "Deduct",
-        "confirmCorrect": "Save corrected time"
+        "confirmCorrect": "Save corrected time",
+        "noShiftLone": "No shift that day: a time after the punch makes it a worked day. If the day was not worked (a rest day, the end of the night before), enter it as a rest day on Daily attendance instead: View, Edit day, Status Rest day, Override this day.",
+        "openDaily": "Open Daily attendance for this day"
       },
       "saved": {
         "Excused": "{{name}}, {{date}}: excused — {{minutes}} stay covered.",
@@ -1640,7 +1655,7 @@
       "nightPick": "This shift runs past midnight: once saved, a punch early the next morning counts with this night, not with the next day.",
       "dayPickNight": "Its one punch is the next morning's: with this shift it counts on the next day, and this day keeps no punch.",
       "conflict": "The roster or the attendance changed since the preview, or a roster request is waiting on the month: show the preview again.",
-      "restPick": "The punch stays: once saved, this rest day keeps a missing punch to decide. Clear it by entering the day as a rest day on Daily attendance.",
+      "restPick": "The punch stays: once saved, this rest day keeps a missing punch to decide. Clear it on Daily attendance: View, then Enter as a rest day (or Edit day, Status Rest day, Override this day).",
       "nextDay": "{{time}} the next day",
       "pickGroup": {
         "branch": "The branch's shifts",
@@ -1690,7 +1705,8 @@
         "PrevNightOut": "One punch early on the 1st: probably the end of the night of the last day of the month before, which this month cannot change. A rest day is suggested",
         "LongDay": "Punches longer than any shift (a double shift, or a night split the wrong way): check the shift",
         "NoPunches": "No punch: a rest day",
-        "Rest": "No punch: a rest day"
+        "Rest": "No punch: a rest day",
+        "PrevNightOutWorked": "The 1st's first punch, {{time}}, is probably the end of the night of the last day of the month before: it is left out, and the day is read from its other punches. Once saved, that punch still counts with this day, so the result names it to check: enter the day on Daily attendance with its own times (or save that night on the month before's roster first, then rebuild again)"
       },
       "empty": "No day to show here.",
       "excuse": "Excuse all late arrivals, early departures and half-day absences of this month",
@@ -1726,7 +1742,8 @@
         "notExcused": "Late arrivals, early departures and half-day absences were NOT excused yet.",
         "retryHint": "Try again now, or it is done tonight.",
         "retry": "Try again",
-        "retrying": "Trying again…"
+        "retrying": "Trying again…",
+        "checkPrevNight": "Its first punch is the end of last month's last night: enter the day there with its own times."
       },
       "allBranchesInSentence": "all branches",
       "notRebuilt": "The days from {{from}} to the end of the month are not rebuilt: the month is approved with them as they are.",
@@ -1892,8 +1909,8 @@
       "titleIn": "Enter the time in — {{name}}, {{date}}",
       "shift": "Shift that day: {{start}}–{{end}}.",
       "timeHint": "Opened on the shift's time. Change it to the real time. The machine's punches are kept; the day is worked out again at once.",
-      "notePlaceholder": "For example: the manager confirmed she left at 23:00.",
-      "notePlaceholderIn": "For example: the manager confirmed he arrived at 22:00.",
+      "notePlaceholder": "For example: the manager confirmed when they left.",
+      "notePlaceholderIn": "For example: the manager confirmed when they arrived.",
       "save": "Save the time",
       "noAnomaly": "This day has no open missing punch to fill in (it may already be corrected, or the punches are uneven in the middle of the day). Use a correction instead: it is logged and applies once approved.",
       "useCorrection": "Raise a correction",
@@ -1901,7 +1918,10 @@
       "enterIn": "Enter time in",
       "enterTitle": "Fill in the missing punch in one step. The day is worked out again at once.",
       "loneIsOut": "Its one punch, {{time}}, is nearer the end of the shift: it counts as the time out, and the time you enter as the time in.",
-      "loneIsIn": "Its one punch, {{time}}, is nearer the start of the shift: it counts as the time in, and the time you enter as the time out."
+      "loneIsIn": "Its one punch, {{time}}, is nearer the start of the shift: it counts as the time in, and the time you enter as the time out.",
+      "timeHintNoShift": "No shift that day, so the field opens empty: enter the date and the real time. A time after the punch makes the day a worked day.",
+      "restDay": "Enter as a rest day",
+      "restDayTitle": "Opens Edit day with the status Rest day and no times: the punch is not counted, and the missing punch is cleared."
     },
     "rosterDay": {
       "byDay": "By day",
@@ -3032,6 +3052,7 @@
       "SHIFTS_VIEW_BRANCH": "See my branch's weekly shifts",
       "PREP_BOOK_VIEW": "See the drink recipes",
       "PREP_BOOK_MANAGE": "Upload or replace the recipe book",
+      "SIS_LINK_ADMIN": "SIS link: settings, and posting approved payroll to the SIS expenses",
       "EMP_EXEMPT_SET": "Set \"No salary, attendance or roster\" on an employee",
       "PAYROLL_BASIS_SET": "Choose attendance or full salary for a payroll run and for each employee",
       "PAYROLL_LINE_EDIT": "Edit, add and remove payslip lines before the Owner approves",
@@ -3064,6 +3085,21 @@
         "modified": "Modified",
         "actions": "Actions"
       }
+    },
+    "fullAccess": {
+      "note": "Owner and Admin always have every permission.",
+      "badge": "Every permission",
+      "keepName": "The Owner and Admin roles keep their names."
+    },
+    "rolePermissions": {
+      "title": "Role Permissions",
+      "subtitle": "Choose a role, then assign which permissions it grants.",
+      "save": "Save Changes",
+      "saved": "Permissions saved.",
+      "role": "Role",
+      "selectRole": "Select a role…",
+      "systemRole": "This is a system role — edit its permissions with care.",
+      "empty": "Select a role above to view and edit its permissions."
     },
     "profile": {
       "title": "My profile",
@@ -3124,7 +3160,9 @@
         "lastLogin": "Last Login",
         "signature": "Signature",
         "actions": "Actions"
-      }
+      },
+      "ownerRoleOnly": "Only the Owner can give or take the Owner role.",
+      "ownerRoleSelf": "You cannot give yourself the Owner role."
     },
     "modules": {
       "Attendance": "Attendance",
@@ -3347,7 +3385,16 @@
       },
       "saved": "Salary saved.",
       "ended": "Component ended.",
-      "empty": "No salary components yet."
+      "empty": "No salary components yet.",
+      "col": {
+        "component": "Component",
+        "actions": "Actions"
+      },
+      "componentType": "Component type",
+      "componentTypeRequired": "Component type is required.",
+      "amountNumber": "Amount must be a number.",
+      "currencyRequired": "Currency is required.",
+      "startRequired": "Start date is required."
     },
     "reference": {
       "active": "Active",
@@ -3519,6 +3566,41 @@
         "note": "Note",
         "removed": "Removed"
       }
+    },
+    "leaveLedger": {
+      "balance": "Balance",
+      "print": "Print balances",
+      "printTitle": "Open the printable leave-balance report for this employee.",
+      "noBalance": "No leave balance yet.",
+      "ledger": "Ledger",
+      "post": "Post movement",
+      "postTitle": "Post a leave movement",
+      "postButton": "Post",
+      "noMovements": "No movements yet.",
+      "daysLabel": "Days (negative for usage)",
+      "effectiveDate": "Effective date",
+      "noteLabel": "Note (optional)",
+      "leaveTypeRequired": "Leave type is required.",
+      "daysNumber": "Days must be a number.",
+      "dateRequired": "Date is required.",
+      "posted": "Movement posted.",
+      "confirmDelete": "Delete this {{movement}} movement (days: {{days}})?",
+      "confirmDeleteTitle": "Confirm delete",
+      "deleted": "Deleted.",
+      "col": {
+        "leaveType": "Leave type",
+        "type": "Type",
+        "movement": "Movement",
+        "days": "Days",
+        "note": "Note",
+        "actions": "Actions"
+      },
+      "movement": {
+        "Accrual": "Accrual",
+        "Usage": "Usage",
+        "CarryOver": "Carry-over",
+        "Adjustment": "Adjustment"
+      }
     }
   },
   "settings": {
@@ -3532,7 +3614,8 @@
       "leave": "Leave",
       "payroll": "Payroll",
       "google": "Google sign-in",
-      "gateways": "Payment gateways"
+      "gateways": "Payment gateways",
+      "sis": "SIS link"
     },
     "punchDirection": {
       "title": "Punch direction",
@@ -4559,6 +4642,144 @@
         "card": "A card test cannot be refunded from HRMS: refund it in the bank's merchant portal."
       },
       "confirm": "Open a real payment of {{amount}}"
+    }
+  },
+  "sis": {
+    "run": {
+      "title": "SIS expenses",
+      "state": {
+        "notApproved": "Not approved yet",
+        "linkOff": "Not sent",
+        "notSent": "Not sent",
+        "sending": "Sending…",
+        "posted": "Posted to SIS",
+        "failed": "Failed",
+        "skipped": "Not sent"
+      },
+      "whenApproved": "When this run is approved, these rows are posted to the SIS expenses on their own.",
+      "sendingHint": "The run is being sent to SIS. This takes a few seconds.",
+      "problems": "This cannot be posted as it stands:",
+      "sisBranch": "SIS branch",
+      "hrmsBranches": "HRMS branches",
+      "employees": "Employees",
+      "amount": "Amount (USD)",
+      "expenseNumber": "SIS expense",
+      "notSentRow": "not sent (0 or less)",
+      "total": "Total",
+      "datedOn": "Dated {{date}}",
+      "datedSendDay": "Dated the day it is sent",
+      "whatCounts": "Cost to the company: pay without tips and expense refunds, less deductions (not NSSF, income tax or advance repayments), plus the employer's NSSF.",
+      "retry": "Retry",
+      "post": "Post to SIS",
+      "showLog_one": "History (1 attempt)",
+      "showLog_other": "History ({{count}} attempts)",
+      "hideLog": "Hide history",
+      "attempt": "Attempt {{n}}",
+      "status": {
+        "Pending": "Sending",
+        "Posted": "Posted",
+        "Failed": "Failed",
+        "Skipped": "Not sent"
+      },
+      "byApproval": "after the approval",
+      "byHand": "by hand",
+      "msg": {
+        "posted": "Posted to SIS: {{numbers}} ({{total}} USD, dated {{date}}).",
+        "postedNoDate": "Posted to SIS: {{numbers}} ({{total}} USD).",
+        "alreadyInSis": "Already in SIS: {{numbers}} (found by the run's reference; nothing new was sent).",
+        "notSent": "Not sent to SIS yet.",
+        "linkOff": "Not sent: the SIS link is off.",
+        "linkOffAtApproval": "Not sent: the SIS link was off when the run was approved. Turn it on, then use \"Post to SIS\".",
+        "stoppedHalfWay": "The last attempt stopped before SIS answered. Retry: it looks in SIS first, so nothing is posted twice.",
+        "linkOffAtApprovalNowOn": "Not sent: the SIS link was off when the run was approved. It is on now: use \"Post to SIS\".",
+        "closedDay": "SIS did not save the expenses: the day is closed in SIS ({{sisText}}). Nothing was saved in SIS, and nothing is retried by itself. Ask the SIS manager (a SIS user with the Daily Closing \"Reopen\" permission) to reopen {{date}} for the branch named, then press \"Retry\"; or choose \"The day it is sent\" on the SIS link page and press \"Retry\".",
+        "closedDayNoDate": "SIS did not save the expenses: the day is closed in SIS ({{sisText}}). Nothing was saved in SIS, and nothing is retried by itself. Ask the SIS manager (a SIS user with the Daily Closing \"Reopen\" permission) to reopen the day for the branch named, then press \"Retry\"; or choose \"The day it is sent\" on the SIS link page and press \"Retry\"."
+      },
+      "waitUntil": "SIS may still be saving the last attempt. Retry is possible from {{time}}.",
+      "noSisBranch": "No SIS branch",
+      "confirmTitle": "Post to SIS?",
+      "confirmBody": "Post {{total}} USD to the SIS at {{url}}, dated {{date}}?",
+      "confirmBodySendDay": "Post {{total}} USD to the SIS at {{url}}, dated the day it is sent?",
+      "confirmOnce": "SIS saves and posts these expenses at once. Only a SIS manager can cancel them there.",
+      "confirmByHand": "This run was approved on {{date}}. If its salaries were already entered in SIS by hand, do not post it."
+    },
+    "link": {
+      "title": "SIS link",
+      "description": "Each approved payroll run is posted to the SIS expenses: one expense per SIS branch, in USD. Nothing else in SIS is changed.",
+      "on": "On",
+      "off": "Off",
+      "enabled": "Post approved payroll to SIS",
+      "enabledHint": "When on, a run is posted right after the Owner approves it. A problem with SIS never stops the approval.",
+      "address": "SIS address",
+      "addressHint": "Leave blank to use {{url}}.",
+      "sameServerHint": "This server reaches SIS on this same computer (127.0.0.1), under the address's own name.",
+      "database": "SIS database key",
+      "databaseHint": "Only for one of the extra databases of SIS's testing site: the key its link names. Leave blank for production and for the testing site's main database.",
+      "company": "SIS company",
+      "companyHint": "Its id or its code, as SIS shows it.",
+      "category": "Expense category",
+      "categoryHint": "A category that exists in SIS, for example Salaries.",
+      "payment": "Paid by",
+      "paymentHint": "How SIS records the payment of the salaries.",
+      "bank": "Bank",
+      "cash": "Cash",
+      "date": "Date of the expense",
+      "datePeriodEnd": "Last day of the month",
+      "dateSendDay": "The day it is sent",
+      "datePeriodEndHint": "The payroll month's last day (a supplemental run: its approval day). An earlier day must be open in SIS, and the SIS user needs back-dating.",
+      "dateSendDayHint": "SIS's working day when the run is sent. No back-dating needed.",
+      "defaultBranch": "Default SIS branch",
+      "defaultBranchHint": "For HRMS branches with no SIS branch below, and for staff with no branch.",
+      "loadBranchesFirst": "Press \"Load SIS branches\" below to choose from SIS's list.",
+      "noDefault": "No default",
+      "savedBy": "Last changed by {{by}}, {{when}}.",
+      "confirmTitle": "Turn on the SIS link?",
+      "confirmBody": "From now on, each payroll run the Owner approves is posted to the expenses of the SIS at {{url}}.",
+      "confirm": "Turn it on",
+      "signInRefused": "SIS refused the saved SIS user's password ({{when}}). Nothing signs in to SIS with it until the SIS user, or these settings, are saved again: check the e-mail and password in SIS first (5 wrong passwords in a row lock the SIS account for 15 minutes).",
+      "problemHere": {
+        "noUser": "The SIS user's e-mail and password are not saved. Enter them below, in \"SIS user\".",
+        "userUnreadable": "The saved SIS user cannot be opened on this server (it was saved on another one). Enter the e-mail and password again below, in \"SIS user\".",
+        "noCompany": "The SIS company is not set. Enter its id or code below, in \"SIS company\"."
+      }
+    },
+    "user": {
+      "title": "SIS user",
+      "description": "A SIS user made for this only, with the Expenses permissions (view and post) and back-dating. Its e-mail and password are stored encrypted and never shown again.",
+      "unreadable": "A SIS user is saved, but this server cannot open it (it was saved on another server). Enter it again.",
+      "savedBy": "Saved by {{by}}, {{when}}. Stored encrypted.",
+      "none": "No SIS user saved yet.",
+      "email": "E-mail",
+      "password": "Password",
+      "keep": "Saved. Type both to replace it.",
+      "save": "Save the SIS user",
+      "replace": "Replace the SIS user",
+      "remove": "Remove",
+      "removeTitle": "Remove the SIS user?",
+      "removeBody": "The HRMS will no longer sign in to SIS, and the SIS link turns off."
+    },
+    "map": {
+      "title": "Branches",
+      "description": "Which SIS branch each HRMS branch's payroll is posted to. Several HRMS branches can go to the same SIS branch.",
+      "load": "Load SIS branches",
+      "loaded_one": "SIS shows 1 branch.",
+      "loaded_other": "SIS shows {{count}} branches.",
+      "inactive": "{{name}} (inactive)",
+      "toDefault": "Default ({{name}})",
+      "none": "Not chosen",
+      "save": "Save the branches"
+    },
+    "test": {
+      "title": "Test connection",
+      "description": "Signs in to SIS, reads its lists and asks SIS to check a sample expense of 1.00 USD. No expense is saved in SIS.",
+      "run": "Test connection",
+      "ok": "The SIS link works.",
+      "failed": "Something needs fixing:",
+      "outcome": {
+        "ok": "OK",
+        "warn": "Check",
+        "fail": "Problem"
+      }
     }
   },
   "port": {

@@ -16,6 +16,7 @@ import type { EmployeeProfile } from '../../types/hr'
 import { chevronBack } from '../../i18n/physical'
 import { useAuth } from '../../auth/useAuth'
 import { PERMISSION } from '../../auth/routeAccess'
+import { fmtDay } from './hrFormat'
 
 /**
  * The direction-aware "back" chevron. chevronBack() still speaks DevExtreme's icon vocabulary
@@ -178,10 +179,10 @@ export default function EmployeeProfilePage() {
                 label={t('hr.employee.preferredLanguage')}
                 value={profile.preferredLanguage === 'ar' ? 'العربية' : 'English'}
               />
-              <Detail label={t('hr.profile.field.hireDate')} value={profile.hireDate?.slice(0, 10)} />
+              <Detail label={t('hr.profile.field.hireDate')} value={fmtDay(profile.hireDate)} />
               <Detail
                 label={t('hr.profile.field.terminationDate')}
-                value={profile.terminationDate?.slice(0, 10)}
+                value={fmtDay(profile.terminationDate)}
               />
               <Detail
                 label={t('hr.profile.field.linkedLogin')}

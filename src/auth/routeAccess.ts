@@ -77,6 +77,8 @@ export const PERMISSION = {
      hand before the Owner approves. HR; the Owner and the Admin hold every code. They gate buttons, not routes. */
   PAYROLL_BASIS_SET: 'PAYROLL_BASIS_SET',
   PAYROLL_LINE_EDIT: 'PAYROLL_LINE_EDIT',
+  /* Script 127: the SIS link (Settings > SIS link) and posting approved payroll to the SIS expenses. Owner and Admin. */
+  SIS_LINK_ADMIN: 'SIS_LINK_ADMIN',
   /** The reports are their own read trust now — they were riding on ATTENDANCE_VIEW. */
   REPORT_VIEW: 'REPORT_VIEW',
   REQUEST_VIEW_ALL: 'REQUEST_VIEW_ALL',

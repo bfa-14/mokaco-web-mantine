@@ -11,6 +11,7 @@ import { rolesService, signaturesService, usersService } from '../../services/se
 import { GridHeaderContent } from '../../components/grid/GridHeaderFilter'
 import { getErrorMessage } from '../../api/errorMessage'
 import { useAuth } from '../../auth/useAuth'
+import { isOwnerRole, keepOwnerRoleAsIs, mayChangeOwnerRole, ownerRoleHint } from '../../auth/fullAccess'
 import { roleIdsOf, roleNamesOf } from '../../types/security'
 import type {
   Role,
@@ -100,7 +101,7 @@ const PAGE_SIZES = ['10', '25', '50']
 
 export default function UsersPage() {
   const { t } = useTranslation()
-  const { hasPermission } = useAuth()
+  const { hasPermission, user: me } = useAuth()
   // A signature is stamped onto an audit trail, so only Admin/Owner may upload one. The whole
   // signature UI is hidden — not disabled — for anyone else.
   const canManageSignatures = hasPermission('SIGNATURE_MANAGE')
@@ -129,6 +130,17 @@ export default function UsersPage() {
   const [rolesDraft, setRolesDraft] = useState<number[]>([])
   const [rolesSaving, setRolesSaving] = useState(false)
   const [rolesError, setRolesError] = useState<string | null>(null)
+
+  /* Only the Owner gives or takes the Owner role (script 126: the last approval on the salaries is the Owner's, and the
+     Admin manages users for good); while nobody holds it, the first Owner is named by somebody else. The API refuses
+     the rest; the picker locks the Owner role and keeps it as it was. */
+  const ownerRoleIds = useMemo(() => new Set(roles.filter((r) => isOwnerRole(r.name)).map((r) => r.roleId)), [roles])
+  const anyOwner = useMemo(() => users.some((u) => roleNamesOf(u).some(isOwnerRole)), [users])
+  const mayOwnerNew = mayChangeOwnerRole({ callerRoles: me?.roles, isSelf: false, anyOwner })
+  const mayOwnerEdit =
+    rolesTarget != null && mayChangeOwnerRole({ callerRoles: me?.roles, isSelf: rolesTarget.userId === me?.userId, anyOwner })
+  const roleOptions = (mayOwner: boolean) =>
+    roles.map((r) => ({ value: String(r.roleId), label: r.name, disabled: !mayOwner && ownerRoleIds.has(r.roleId) }))
 
   const [sorting, setSorting] = useState<SortingState>([])
   const [globalFilter, setGlobalFilter] = useState('')
@@ -552,14 +564,22 @@ export default function UsersPage() {
           </label>
           <MultiSelect
             id="new-user-roles"
-            data={roles.map((r) => ({ value: String(r.roleId), label: r.name }))}
+            data={roleOptions(mayOwnerNew)}
             value={form.roleIds.map(String)}
             onChange={(values) =>
-              setForm((f) => ({ ...f, roleIds: values.map(Number) }))
+              setForm((f) => ({
+                ...f,
+                roleIds: mayOwnerNew ? values.map(Number) : keepOwnerRoleAsIs(values.map(Number), f.roleIds, ownerRoleIds),
+              }))
             }
             placeholder={t('security.users.rolesPlaceholder')}
             disabled={saving}
           />
+          {!mayOwnerNew && ownerRoleIds.size > 0 && (
+            <p className="hint" style={{ marginTop: 6 }}>
+              {t('security.users.ownerRoleOnly')}
+            </p>
+          )}
         </div>
 
         <div className="form-field form-field--row">
@@ -612,13 +632,24 @@ export default function UsersPage() {
           </label>
           <MultiSelect
             id="edit-user-roles"
-            data={roles.map((r) => ({ value: String(r.roleId), label: r.name }))}
+            data={roleOptions(mayOwnerEdit)}
             value={rolesDraft.map(String)}
-            onChange={(values) => setRolesDraft(values.map(Number))}
+            onChange={(values) =>
+              setRolesDraft((prev) =>
+                mayOwnerEdit ? values.map(Number) : keepOwnerRoleAsIs(values.map(Number), prev, ownerRoleIds),
+              )
+            }
             placeholder={t('security.users.rolesPlaceholder')}
             searchable
             disabled={rolesSaving}
           />
+          {!mayOwnerEdit && ownerRoleIds.size > 0 && (
+            <p className="hint" style={{ marginTop: 6 }}>
+              {ownerRoleHint({ callerRoles: me?.roles, isSelf: rolesTarget?.userId === me?.userId, anyOwner }) === 'self'
+                ? t('security.users.ownerRoleSelf')
+                : t('security.users.ownerRoleOnly')}
+            </p>
+          )}
           {rolesTarget && rolesTarget.roles == null && (
             <p className="hint" style={{ marginTop: 6 }}>
               {t('security.users.rolesNotCarried')}

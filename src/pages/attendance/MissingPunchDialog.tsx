@@ -162,7 +162,11 @@ export function MissingPunchDialog({
                 setError(null)
               }}
             />
-            <span className="hint">{t('attendance.missingPunch.timeHint')}</span>
+            {/* Opened on the shift's time; a day with no shift opens empty (the punch's own time would be refused) and
+                says what a time means there. */}
+            <span className="hint">
+              {t((side === 'in' ? anomaly.shiftStart : anomaly.shiftEnd) ? 'attendance.missingPunch.timeHint' : 'attendance.missingPunch.timeHintNoShift')}
+            </span>
           </div>
           <div className="form-field">
             <label className="form-label" htmlFor="missing-punch-note">

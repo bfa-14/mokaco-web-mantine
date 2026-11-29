@@ -79,14 +79,16 @@ export interface RosterRebuildEmployee {
  * HalfDayLeave. Two punches or more: Worked, OtherShift, WorkedRestDay, WorkedNoRow, WorkedHoliday. To confirm:
  * OnePunch, NightNoIn (one punch early the next morning: a night whose IN punch is missing), PrevNightOut (the 1st's one
  * punch early in the morning, of a night worker: the out of the night of the month before's last day, which this month
- * cannot change; a rest day is proposed), LongDay (punches longer than any of the branch's shifts by more than 4 hours).
+ * cannot change; a rest day is proposed), PrevNightOutWorked (the 1st worked too: its first punch is that out, set aside
+ * in `prevNightOutPunch`, and the day read from its other punches), LongDay (punches longer than any of the branch's shifts
+ * by more than 4 hours).
  * No punch: NoPunches, Rest.
  */
 export type RosterRebuildReason =
   | 'Paid' | 'Manual' | 'Pinned' | 'Dismissed' | 'Decided' | 'Holiday' | 'NoShift'
   | 'Leave' | 'HalfDayLeave'
   | 'Worked' | 'OtherShift' | 'WorkedRestDay' | 'WorkedNoRow' | 'WorkedHoliday'
-  | 'OnePunch' | 'NightNoIn' | 'PrevNightOut' | 'LongDay' | 'NoPunches' | 'Rest'
+  | 'OnePunch' | 'NightNoIn' | 'PrevNightOut' | 'PrevNightOutWorked' | 'LongDay' | 'NoPunches' | 'Rest'
 
 export interface RosterRebuildDay {
   employeeId: number
@@ -108,6 +110,11 @@ export interface RosterRebuildDay {
   changed: boolean
   needsConfirm: boolean
   leftAlone: boolean
+  /**
+   * The 1st only (PrevNightOutWorked): its first punch, early in the morning, set aside as the end of the month before's
+   * last night - not in `punchCount`. Once saved it still counts with the 1st, which the result then names to check.
+   */
+  prevNightOutPunch?: string | null
 }
 
 /**
@@ -144,6 +151,11 @@ export interface RosterRebuildDayToCheck {
   savedPunches: number
   /** The day or the day before or after it was a day to confirm: its shift can move a punch, so it may need nothing. */
   nextToConfirmed?: boolean
+  /**
+   * The 1st whose first punch the preview set aside as the end of the month before's last night: it still counts with
+   * the 1st, so the day is entered by hand on Daily attendance with its own times.
+   */
+  prevNightOut?: boolean
 }
 
 export interface RosterRebuildResult {
