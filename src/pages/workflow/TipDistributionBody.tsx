@@ -242,7 +242,7 @@ export function useTipDistributionForm(
                 color="gray"
                 disabled={saving}
                 onClick={() => removeRow(row.key)}
-                aria-label={t('common.remove', { defaultValue: 'Remove' })}
+                aria-label={t('common.remove')}
               >
                 <IconTrash size={16} />
               </ActionIcon>

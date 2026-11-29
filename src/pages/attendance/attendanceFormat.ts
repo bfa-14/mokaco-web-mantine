@@ -10,6 +10,7 @@
  * which is kept separate so Fast Refresh keeps working.
  */
 import { t } from '../../i18n/t'
+import { loneInWording } from './missingPunch'
 import { currentLocale } from '../../i18n'
 import './attendance.css'
 
@@ -149,17 +150,30 @@ export function isWeekend(date: string): boolean {
 
 /**
  * Says WHY a day is anomalous, in words. "punched in at 08:00, never punched out" tells
- * somebody what to do; a flag called HasAnomaly does not.
+ * somebody what to do; a flag called HasAnomaly does not. A lone IN past the middle of the shift is the day's OUT
+ * (a night whose IN punch is missing has its one punch, the next morning's, stored as the IN): it is described as the
+ * time IN missing, as the button beside it says (loneInWording). `side`: the missing side read from the day's anomaly,
+ * when the caller has it.
  */
-export function describeAnomaly(record: {
-  firstInUtc: string | null
-  lastOutUtc: string | null
-  punchPairs: number
-  status: string
-}): string {
+export function describeAnomaly(
+  record: {
+    workDate?: string | null
+    firstInUtc: string | null
+    lastOutUtc: string | null
+    punchPairs: number
+    status: string
+    hasAnomaly?: boolean
+    lateMinutes?: number
+    standardMinutes?: number
+  },
+  side?: 'in' | 'out' | null,
+): string {
   const { firstInUtc, lastOutUtc, punchPairs } = record
 
   if (firstInUtc && !lastOutUtc) {
+    const wording = loneInWording(record, side)
+    if (wording === 'noInNextDay') return t('attendance.anomalyText.noInNextDay', { time: formatTime(firstInUtc) })
+    if (wording === 'noInLate') return t('attendance.anomalyText.noInLate', { time: formatTime(firstInUtc) })
     return t('attendance.anomalyText.neverOut', { time: formatTime(firstInUtc) })
   }
   if (!firstInUtc && lastOutUtc) {

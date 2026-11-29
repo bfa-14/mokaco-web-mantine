@@ -108,8 +108,9 @@ export function MissingPunchDialog({
       centered
       closeOnClickOutside={!saving}
     >
+      {/* Once the anomaly is read, its side decides the words too: a night whose IN is missing says so, not "never out". */}
       <p className="hint" style={{ marginTop: 0 }}>
-        {describeAnomaly(record)}
+        {describeAnomaly(record, anomaly ? side : undefined)}
       </p>
       {loading ? (
         <div className="page-loading">
@@ -170,7 +171,7 @@ export function MissingPunchDialog({
             <Textarea
               id="missing-punch-note"
               minRows={2}
-              placeholder={t('attendance.missingPunch.notePlaceholder')}
+              placeholder={t(side === 'in' ? 'attendance.missingPunch.notePlaceholderIn' : 'attendance.missingPunch.notePlaceholder')}
               value={note}
               disabled={saving}
               onChange={(e) => setNote(e.currentTarget.value)}

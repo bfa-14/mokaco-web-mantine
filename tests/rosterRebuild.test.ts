@@ -288,3 +288,19 @@ test('a refused commit is said in the page language when it is a conflict', () =
   assert.equal(commitErrorKey(400), null)
   assert.equal(commitErrorKey(undefined), null)
 })
+
+/* The 1st's one punch early in the morning, of a night worker (PrevNightOut): the out of the month before's last night,
+   which this month cannot change. A rest day is proposed - the morning starting nearest the punch was never worked - and
+   the page says, as for any rest day with a punch, that its missing punch is cleared on Daily attendance. */
+test('the 1st\'s lone punch of a night worker proposes a rest day, and another shift can still be chosen', () => {
+  const first = day({
+    workDate: '2026-11-01T00:00:00', punchCount: 1, firstPunch: '2026-11-01T06:05:00', lastPunch: '2026-11-01T06:05:00',
+    suggestedShiftId: 1, newShiftId: null, newIsRestDay: true, reason: 'PrevNightOut', changed: true, needsConfirm: true,
+  })
+  const key = dayKey(first)
+  assert.equal(pickOf(first, {}), REST)
+  assert.equal(restPickedWithPunch(first, {}), true)
+  assert.deepEqual(choicesToSend([first], {}), [])
+  assert.deepEqual(choicesToSend([first], { [key]: '1' }), [{ employeeId: 4, workDate: '2026-11-01', shiftId: 1, isRestDay: false }])
+  assert.deepEqual(visibleDays([first, worked], 'confirm', {}).map((d) => d.reason), ['PrevNightOut'])
+})

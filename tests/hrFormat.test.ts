@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDateTime, fmtLocalDate, parseUtcStamp } from '../src/pages/hr/hrFormat.ts'
+import { fmtDateTime, fmtDayTime, fmtLocalDate, parseUtcStamp } from '../src/pages/hr/hrFormat.ts'
 
 // Beirut, so a zoneless string read as LOCAL time (the bug) cannot pass for UTC by accident on a UTC
 // machine. node --test runs every test file in its own process: this does not leak.
@@ -35,4 +35,12 @@ test('missing or unreadable is empty, never Invalid Date', () => {
 test('the local date of a late-evening UTC stamp is already the next day in Beirut', () => {
   assert.equal(fmtLocalDate('2026-10-19T21:30:00', 'en-GB'), '20/10/2026')
   assert.equal(fmtDateTime('2026-10-19T21:30:00', 'en-GB'), '20/10/2026, 00:30:00')
+})
+
+test('a timestamp in the app\'s day-first shape, on the local clock, in every language', () => {
+  // 10:41 UTC on 29 November is 12:41 in Beirut (winter, UTC+2)
+  assert.equal(fmtDayTime('2026-11-29T10:41:00'), '29/11/2026 12:41')
+  assert.equal(fmtDayTime('2026-11-29T22:30:00Z'), '30/11/2026 00:30')
+  assert.equal(fmtDayTime(null), '')
+  assert.equal(fmtDayTime('not a date'), '')
 })

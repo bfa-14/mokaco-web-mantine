@@ -66,6 +66,17 @@ export function fmtDateTime(v: string | null | undefined, locale?: string): stri
   return d ? d.toLocaleString(locale) : ''
 }
 
+/**
+ * An API timestamp (UTC) as a local date and time in the app's day-first shape, '29/11/2026 14:41', in every language:
+ * the same shape as the date pickers and the attendance pages (toLocaleString gave '11/29/2026, 2:41 PM' in English).
+ */
+export function fmtDayTime(v: string | null | undefined): string {
+  const d = parseUtcStamp(v)
+  if (!d) return ''
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
 /** An API timestamp (UTC) as the local DATE it fell on — 23:30 UTC is already tomorrow in Beirut. */
 export function fmtLocalDate(v: string | null | undefined, locale?: string): string {
   const d = parseUtcStamp(v)
