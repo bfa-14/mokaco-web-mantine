@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ActionIcon, Button, Select, TextInput } from '@mantine/core'
 import { IconPencil, IconPrinter } from '@tabler/icons-react'
 import { ApiError } from '../../api/client'
@@ -16,9 +16,12 @@ import type {
   LineEditRow, PayrollChangeResult, PayrollComponentType, PayslipChanges, PayslipDetail, PayslipLine, PayslipShortDays,
 } from '../../types/payroll'
 import { dateTime } from '../workflow/workflowFormat'
-import { basisKey, canEditLines, canSetBasis, hasStatutoryEdit, ownChangeBlocked, payslipBasisNote, readEdit } from './payrollEdits'
+import { basisKey, canEditLines, canSetBasis, hasStatutoryEdit, ownChangeBlocked, payslipBasisNote, payslipHref, readEdit } from './payrollEdits'
 import type { LineEditTarget } from './payrollChangeUi'
-import { AddLineModal, BasisModal, effectText, FirstChange, iso, LineEditModal, money, PutBackModal, showChangeResult } from './payrollChangeUi'
+import {
+  AddLineModal, BasisModal, effectText, FirstChange, iso, LineEditModal, money, payrollError, PutBackModal, showChangeResult,
+} from './payrollChangeUi'
+import { payslipLineNote } from './payrollServerWords'
 import { isShortDaysLine, listDiffersFromLine } from './payslipShortDays'
 import { formatDayLabel, formatMinutes, formatTime, statusText } from '../attendance/attendanceFormat'
 import { fmtLocalDate } from '../hr/hrFormat'
@@ -142,6 +145,12 @@ export default function PayslipPage() {
   const [openShortDays, setOpenShortDays] = useState(false)
   const { id } = useParams()
   const payslipId = Number(id)
+  /* the link's run and person (payslipHref): a link kept from before a regenerate still finds the person's payslip, or at
+     least the run; `mine` = opened from My payslips (below) */
+  const [search] = useSearchParams()
+  const linkRunId = Number(search.get('run')) || null
+  const linkEmployeeId = Number(search.get('emp')) || null
+  const mineView = search.get('mine') === '1'
   /* TWO READERS (QA3 WEB-15). A PAYROLL_VIEW holder reads any payslip and may follow it into the run,
      the advances and the adjustments; the employee it is about reads their own once the month is
      approved, and gets no link into pages that would refuse them. Recording the payment is
@@ -149,10 +158,13 @@ export default function PayslipPage() {
      SCRIPT 128: the changes made by hand (reasons, who, when) are read by PAYROLL_VIEW holders only; the
      employee sees the final figures and one neutral sentence about the pay basis. */
   const { hasPermission } = useAuth()
-  const canViewPayroll = hasPermission(PERMISSION.PAYROLL_VIEW)
-  const canApprove = hasPermission(PERMISSION.PAYROLL_APPROVE)
-  const holdsLineEdit = hasPermission(PERMISSION.PAYROLL_LINE_EDIT)
-  const holdsBasis = hasPermission(PERMISSION.PAYROLL_BASIS_SET)
+  /* SCRIPT 130 (O5): opened from My payslips, the payslip shows the final figures only - for everybody, HR, a manager or
+     the Admin who also reads payroll included: no edit marks, no reasons, no links into the payroll pages, no payment
+     form. The run page's links keep everything. */
+  const canViewPayroll = hasPermission(PERMISSION.PAYROLL_VIEW) && !mineView
+  const canApprove = hasPermission(PERMISSION.PAYROLL_APPROVE) && !mineView
+  const holdsLineEdit = hasPermission(PERMISSION.PAYROLL_LINE_EDIT) && !mineView
+  const holdsBasis = hasPermission(PERMISSION.PAYROLL_BASIS_SET) && !mineView
   const [detail, setDetail] = useState<PayslipDetail | null>(null)
   const [changes, setChanges] = useState<PayslipChanges | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -176,9 +188,9 @@ export default function PayslipPage() {
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 404) setGone(true)
-        else setError(getErrorMessage(e))
+        else setError(payrollError(e, t))
       })
-  }, [payslipId])
+  }, [payslipId, t])
   /* script 128: the changes made by hand, with their reasons - payroll readers only, never the employee. Re-read with
      every reading of the document (each one is a new object), so a live refresh brings both. */
   useEffect(() => {
@@ -190,21 +202,24 @@ export default function PayslipPage() {
     return () => { cancelled = true }
   }, [canViewPayroll, detail])
   useEffect(refresh, [refresh])
-  /* the id is gone: follow the person whose payslip this page showed (still in `detail`) to their payslip now. A fresh
-     URL to a payslip that no longer exists has nothing to follow: the page says so (below). */
+  /* the id is gone: follow the person whose payslip this page showed (still in `detail`), or the run and person the link
+     carries (script 130: a link kept from before a regenerate), to their payslip now. Nothing to follow, or no payslip
+     for them now: the page says so, with a link to the run when it is known (below). */
+  const [goneNotFound, setGoneNotFound] = useState(false)
+  const followRunId = detail?.payslip.payrollRunId ?? linkRunId
+  const followEmployeeId = detail?.payslip.employeeId ?? linkEmployeeId
   useEffect(() => {
-    const shown = detail?.payslip
-    if (!gone || !shown) return
+    if (!gone || followRunId == null || followEmployeeId == null || !canViewPayroll) return
     let cancelled = false
-    payrollRunsService.findPayslip(shown.payrollRunId, shown.employeeId)
+    payrollRunsService.findPayslip(followRunId, followEmployeeId)
       .then((f) => {
         if (cancelled) return
         setGone(false)
-        navigate(`/payroll/payslips/${f.payslipId}`, { replace: true })
+        navigate(payslipHref(f.payslipId, followRunId, followEmployeeId), { replace: true })
       })
-      .catch((e) => { if (!cancelled) setError(getErrorMessage(e)) })
+      .catch(() => { if (!cancelled) setGoneNotFound(true) })
     return () => { cancelled = true }
-  }, [gone, detail, navigate])
+  }, [gone, followRunId, followEmployeeId, canViewPayroll, navigate])
   // LIVE (QA3 WEB-16): a regenerate, an approval or a payment recorded by somebody else changes this
   // document — a payslip left open must not keep printing yesterday's figures.
   useLive(['payroll'], refresh, useLiveEnabled('payroll'))
@@ -239,7 +254,8 @@ export default function PayslipPage() {
 
   const onDone = (result: PayrollChangeResult) => {
     showChangeResult(result, t)
-    if (result.payslipId && result.payslipId !== payslipId) navigate(`/payroll/payslips/${result.payslipId}`, { replace: true })
+    if (result.payslipId && result.payslipId !== payslipId)
+      navigate(payslipHref(result.payslipId, result.payrollRunId, result.employeeId), { replace: true })
     else refresh()
   }
 
@@ -254,7 +270,7 @@ export default function PayslipPage() {
     try {
       await payslipsService.setPayment(payslipId, { paymentMethod: method, paymentReference: reference.trim() || null })
       refresh()
-    } catch (e) { setError(getErrorMessage(e)) } finally { setBusy(false) }
+    } catch (e) { setError(payrollError(e, t)) } finally { setBusy(false) }
   }
 
   /** The sub-row under an edited line (no-print): computed -> new, who, when, why, and its state. Names, dates and reasons
@@ -288,12 +304,23 @@ export default function PayslipPage() {
 
 
   if (!p) {
+    /* script 130: a payslip that no longer exists says where to go - the run (and the person's payslip there, followed by
+       itself when it can be found), else the list of runs; an employee goes back to My payslips */
+    const runLink = followRunId != null && canViewPayroll
     return <div><div className="page-head"><h1 className="page-title">{t('payroll.slip.title')}</h1></div>
-      {error ? <div className="wf-balance-warn">{error}</div>
-        : gone ? <div className="wf-balance-warn">{t('payroll.edit.payslipGone')}</div> : <p>{t('payroll.run.loading')}</p>}</div>
+      {error ? <div className="wf-balance-warn" dir="auto">{error}</div>
+        : gone && (goneNotFound || followRunId == null || followEmployeeId == null || !canViewPayroll) ? (
+          <div className="wf-balance-warn">
+            {t('payroll.edit.payslipGone')}{' '}
+            {runLink ? <Link to={`/payroll/runs/${followRunId}`}>{t('payroll.edit.openRun')}</Link>
+              : canViewPayroll ? <Link to="/payroll/runs">{t('payroll.edit.openRuns')}</Link>
+                : <Link to="/my-payslips">{t('payroll.edit.openMine')}</Link>}
+          </div>
+        ) : <p>{t('payroll.run.loading')}</p>}</div>
   }
 
   const basisNote = payslipBasisNote(p.payBasis, p.runBasis)
+  const fullPay = p.payBasis === 'Full'
   return (
     <div className="pr-payslip">
       <div className="page-head no-print">
@@ -312,7 +339,7 @@ export default function PayslipPage() {
         </div>
       </div>
 
-      {gone && error && <div className="wf-balance-warn no-print">{error}</div>}
+      {gone && error && <div className="wf-balance-warn no-print" dir="auto">{error}</div>}
       {/* SCRIPT 128, for payroll readers only (no-print): the pay basis with its reason, and "Change…" */}
       {info && info.runType === 'Primary' && (info.effectiveBasis === 'Full' || info.ownBasis != null) && (
         <div className={info.ownBasisByPersonPaid ? 'pr-basis-chip pr-basis-chip-red no-print' : 'pr-basis-chip no-print'}>
@@ -357,6 +384,9 @@ export default function PayslipPage() {
           {p.paidLeaveDays ? <> · {t('payroll.slip.paidLeave', { days: iso(fmt(p.paidLeaveDays)) })}</> : null}
           {p.unpaidLeaveDays ? <> · {t('payroll.slip.unpaidLeave', { days: iso(fmt(p.unpaidLeaveDays)) })}</> : null}
           {p.overtimeMinutes ? <> · {t('payroll.slip.overtime', { minutes: p.overtimeMinutes })}</> : null}
+          {/* SCRIPT 130: on full salary neither the days worked nor unpaid leave were deducted - the header says so, so it
+              agrees with the lines (it prints, like the neutral sentence below) */}
+          {fullPay && <> · <b>{t('payroll.slip.attNotDeducted')}</b></>}
         </div>
         {/* SCRIPT 128: the one neutral sentence about the pay basis - everyone reads it, it prints, never a reason */}
         {basisNote && <div className="pr-basis-note">{t(`payroll.basis.${basisNote}`)}</div>}
@@ -391,7 +421,8 @@ export default function PayslipPage() {
                         {e && <> <span className="pr-edited-badge no-print">{e.isAdded ? t('payroll.edit.added') : t('payroll.edit.edited')}</span></>}
                       </td>
                       <td className="pr-muted">
-                        {l.note ?? ''}
+                        {/* script 130: the statutory and advance notes in the page's language; any other as written */}
+                        {payslipLineNote(l.note, t) ?? (l.note ? <bdi>{l.note}</bdi> : '')}
                         {isShortDaysLine(l) && (
                           <>
                             {' '}
@@ -510,7 +541,7 @@ export default function PayslipPage() {
                 {busy ? t('common.saving') : t('payroll.slip.recordPayment')}
               </Button>
             </div>
-            {error && <div className="wf-balance-warn">{error}</div>}
+            {error && <div className="wf-balance-warn" dir="auto">{error}</div>}
           </div>
         ) : null}
 

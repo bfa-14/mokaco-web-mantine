@@ -5,7 +5,7 @@ import type { PayslipShortDays,
   PayrollAdjustment, PayrollAdjustmentBulkRequest, PayrollAdjustmentBulkResult, PayrollComponentType,
   PayrollRunApproveRequest, PayrollRunCreateRequest, PayrollRunDetail, PayrollRunListItem, PayrollRunStaleness,
   PayslipDetail, PayslipLineLookup, PayslipRow, SalaryAdvance, StatutoryReportRow, TaxBracket,
-  TaxBracketUpsertRequest, PayBasis, PayrollChangeResult, PayrollRunChanges, PayslipChanges, PayslipLineAddRequest,
+  TaxBracketUpsertRequest, PayBasis, PayrollChangeResult, PayrollRunChanges, PayrollRunPeople, PayslipChanges, PayslipLineAddRequest,
   PayslipLineEditRequest,
 } from '../types/payroll'
 
@@ -67,6 +67,8 @@ export const payrollRunsService = {
     }),
   /** Everything changed by hand in the run. Its run.generatedAt is what the Approve dialog sends back. */
   changes: (id: number) => apiRequest<PayrollRunChanges>(`/api/payroll/runs/${id}/changes`),
+  /** Script 130: the run's people, their pay basis and the readiness counts of their month (PAYROLL_VIEW). */
+  people: (id: number) => apiRequest<PayrollRunPeople>(`/api/payroll/runs/${id}/people`),
   /** A person's payslip in a run as it is now (every generation renumbers the payslips). */
   findPayslip: (runId: number, employeeId: number) =>
     apiRequest<{ payslipId: number; generatedAt: string | null }>(`/api/payroll/runs/${runId}/employees/${employeeId}/payslip`),

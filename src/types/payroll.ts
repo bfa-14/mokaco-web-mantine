@@ -923,3 +923,36 @@ export interface PayslipLineAddRequest {
   label?: string | null
   reason: string
 }
+
+/**
+ * Script 130 — GET /api/payroll/runs/{id}/people: one person a primary run pays, their pay basis in it, and the
+ * readiness counts of their own month (what would refuse Generate if they were paid by attendance). The run page lists
+ * them before the first Generate, and the pay basis dialog warns from it.
+ */
+export interface PayrollRunPerson {
+  employeeId: number
+  employeeName: string
+  branchName: string | null
+  /** Their own basis, else the run's. */
+  basis: PayBasis
+  isOwn: boolean
+  ownReason: string | null
+  /** Their payslip once the run is generated. */
+  payslipId: number | null
+  countedUpTo: string | null
+  unprocessedPunches: number
+  openAnomalies: number
+  pendingCorrections: number
+  rosteredDaysWithNoRecord: number
+  undecidedExitVariances: number
+  undecidedAnomalies: number
+  undecidedUnrosteredDays: number
+  unrosteredDaysBlock: boolean
+  isReady: boolean
+}
+
+export interface PayrollRunPeople {
+  /** False on a database without script 130. */
+  available: boolean
+  people: PayrollRunPerson[]
+}

@@ -14,6 +14,9 @@
 .pr-ready-item-bad a { color:#a33; font-weight:600; }
 .pr-ready-item-warn a { color:#a36a12; font-weight:600; }
 .pr-ready-verdict { margin-top:6px; font-weight:600; }
+/* script 130: a run on full salary is not stopped by the counts - neutral, not the red of "not ready" */
+.pr-ready-info { background:#f4f7fd; border:1px solid #d6e0f3; }
+.pr-ready-item-info a { color:#1d3f7a; font-weight:600; }
 
 .pr-card { background:#fff; border:1px solid #E3E2DC; border-radius:10px;
   padding:14px 16px; margin-bottom:14px; }
@@ -78,6 +81,8 @@
   /* Still needed: controls INSIDE the document (the Record payment row, the Source column)
      are revealed by the rule above, so they have to be taken out by name. */
   .no-print { display: none !important; }
+  /* script 130: the paper shows final figures only - an edited line prints like any other (no cream background) */
+  .pr-line-edited td, .pr-edit-row td { background: none !important; }
   .pr-lines tr, .pr-lines-block, .pr-sign { page-break-inside: avoid; }
   body { background: #fff; }
 }
@@ -149,6 +154,16 @@
 .pr-form-row > :first-child { flex:1 1 160px; }
 .pr-approve-warnings { margin:4px 0 0; padding-inline-start:18px; max-height:20vh; overflow-y:auto; overflow-wrap:anywhere; }
 .pr-grid-legend { padding:0 12px 6px; font-size:12px; }
+.pr-nowrap { white-space:nowrap; }
+/* script 130: the run's people before the first Generate */
+.pr-people { list-style:none; margin:8px 0 6px; padding:0; display:flex; flex-direction:column; gap:6px; }
+.pr-person { display:grid; grid-template-columns:minmax(0, 1.4fr) auto minmax(0, 2fr); gap:4px 10px; align-items:center;
+  border-bottom:1px solid #f0efe9; padding:4px 0; font-size:13px; }
+.pr-person-name, .pr-person-ready { overflow-wrap:anywhere; }
+@media (max-width: 600px) {
+  .pr-person { grid-template-columns:minmax(0, 1fr) auto; }
+  .pr-person-ready { grid-column:1 / -1; }
+}
 
 /* phone width: the document and the lists stay within the screen; buttons are big enough to tap */
 @media (max-width: 600px) {
@@ -159,6 +174,8 @@
   .pr-touch { min-height:44px; }
   .pr-actions { flex-wrap:wrap; }
   .pr-change-amounts { white-space:normal; }
+  /* script 130: in the full-screen Approve dialog the list uses the screen, not 40% of it */
+  .pr-approve-scroll { max-height:none; overflow-y:visible; }
   /* the lines: Qty, Rate and Source make way for the amount, the currency and the pencil (the notes say the days and
      hours; print is never this narrow) */
   .pr-lines { font-size:13px; }

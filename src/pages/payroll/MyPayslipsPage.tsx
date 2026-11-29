@@ -11,6 +11,7 @@ import { payslipsService } from '../../services/payrollService'
 import type { MyPayslip } from '../../types/payroll'
 import { fmtLocalDate } from '../hr/hrFormat'
 import { netParts } from './payrollRunRules'
+import { payslipHref } from './payrollEdits'
 import './payroll.css'
 
 const fmt = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -83,7 +84,8 @@ export default function MyPayslipsPage() {
                       <Table.Tr
                         key={p.payslipId}
                         style={{ cursor: 'pointer' }}
-                        onClick={() => navigate(`/payroll/payslips/${p.payslipId}`)}
+                        // script 130 (O5): "mine" - the final figures only, for everybody (HR's own included)
+                        onClick={() => navigate(payslipHref(p.payslipId, null, null, true))}
                       >
                         <Table.Td>{p.periodYearMonth}</Table.Td>
                         <Table.Td>

@@ -2692,7 +2692,9 @@
         "netUsd": "Net USD",
         "netLbp": "Net LBP",
         "paid": "Paid"
-      }
+      },
+      "daysNotDeducted": "not deducted",
+      "sendStale": "The run is out of date: regenerate it before sending it to review."
     },
     "mine": {
       "title": "My payslips",
@@ -2751,8 +2753,8 @@
       "reason": "Reason (the Owner reads it before approving)",
       "attendanceHint": "Unpaid leave, sick-pay tiers, absences and short days, unpaid public holidays and exit permissions beyond the balance are deducted.",
       "fullHint": "Unpaid leave, sick-pay tiers, absences and short days, unpaid public holidays and exit permissions beyond the balance are not deducted. NSSF, income tax, advances, adjustments, tips, expense refunds, approved overtime and holiday work stay. Someone hired or leaving during the month is paid from the hiring day or to the last day.",
-      "fullNoBlock": "On full salary, attendance does not stop this run from being created or approved.",
-      "createWorkaround": "You can create it on full salary, then switch people back to attendance.",
+      "fullNoBlock": "Nobody on full salary is counted. Anyone you later set to attendance must have their counts cleared before the run is generated; the run page lists each person's.",
+      "createWorkaround": "To pay this month now: create the run on full salary and generate it, then set to attendance only the people whose attendance is ready (the run page lists each person's).",
       "payslipNote": "Paid on full salary for this month.",
       "payslipNoteAttendance": "Paid by attendance for this month.",
       "frozenNote": "Their undecided attendance items do not block this run and cannot be decided after approval.",
@@ -2760,7 +2762,13 @@
       "chipOwnAttendance": "By attendance (set for this person)",
       "dotLegend": "• after a pay basis: set for this person (the reason is on their payslip).",
       "setByGains": "Set by {{name}}, who is paid by this run and gains from it: attendance would have deducted something from their own payslip this month.",
-      "alsoPaid": "{{name}} is also paid by this run."
+      "alsoPaid": "{{name}} is also paid by this run.",
+      "fullVerdict": "Attendance is not ready for the whole company. This does not stop a run on full salary.",
+      "useFull": "Use full salary",
+      "notReadyPerson": "{{name}}'s attendance for this month is not ready:",
+      "notReadyRun_one": "{{count}} person who would be paid by attendance is not ready:",
+      "notReadyRun_other": "{{count}} people who would be paid by attendance are not ready:",
+      "notReadyWhy": "Paid by attendance, every Generate of this run is refused until these counts are cleared on the Attendance pages. Keep full salary, or clear them first."
     },
     "edit": {
       "title": "Edit line",
@@ -2852,8 +2860,18 @@
         "PayoutNextRun": "Not paid this month: the next payroll pays (or recovers) the balance.",
         "Added": "Not linked to any record."
       },
-      "payslipGone": "This payslip no longer exists: the run was regenerated or cancelled. Open the run to find the payslip as it is now.",
-      "statutoryMoves": "NSSF or income tax on this payslip was set by hand. This change moves its computed figure, so it will have to be kept again before the Owner can approve."
+      "payslipGone": "This payslip no longer exists: the run was regenerated or cancelled.",
+      "statutoryMoves": "NSSF or income tax on this payslip was set by hand. This change moves its computed figure, so it will have to be kept again before the Owner can approve.",
+      "typeGroup": {
+        "statutory": "NSSF and income tax",
+        "system": "System lines",
+        "other": "The company's own",
+        "legacy": "Older types (a system line does this)"
+      },
+      "legacyLike": "{{type}}: like the system line \"{{like}}\"",
+      "openRun": "Open the run",
+      "openRuns": "Open payroll runs",
+      "openMine": "Open My payslips"
     },
     "changes": {
       "title": "Changes made by hand ({{count}})",
@@ -2886,7 +2904,8 @@
         "Removed": "{{name}} · {{line}}: removed (was {{from}} {{currency}})",
         "Reverted": "{{name}} · {{line}}: back to the computed value (was {{from}} {{currency}})"
       },
-      "firstChange": "First changed by {{by}}, {{at}}: {{from}} → {{to}} {{currency}}"
+      "firstChange": "First changed by {{by}}, {{at}}: {{from}} → {{to}} {{currency}}",
+      "notInFigures": "Not in the figures yet"
     },
     "approve": {
       "open": "Approve & lock…",
@@ -2904,7 +2923,8 @@
       "reload": "The run was regenerated after you opened this list. Reload it before approving.",
       "reloadButton": "Reload the list",
       "warnings_one": "1 payslip carries a warning:",
-      "warnings_other": "{{count}} payslips carry a warning:"
+      "warnings_other": "{{count}} payslips carry a warning:",
+      "stale": "This run is out of date: what its payslips were computed from changed, or a change was saved after the last generation. Regenerate it first; Approve is refused until then."
     },
     "cancel": {
       "title": "Cancel this run",
@@ -2979,7 +2999,8 @@
       },
       "signEmployee": "Employee signature — {{name}}",
       "signDate": "Date received",
-      "signPaidBy": "Paid out by (name & signature)"
+      "signPaidBy": "Paid out by (name & signature)",
+      "attNotDeducted": "not deducted: paid on full salary"
     },
     "runs": {
       "title": "Payroll runs",
@@ -2996,7 +3017,7 @@
       "help": "A run freezes the exchange rate, builds one payslip per employee, and locks on approval. Mistakes found after the lock become adjustments in the next period.",
       "kind": "Kind of run",
       "supplementalHint": "Pays approved, unpaid adjustments for the period, and can be created at any time — before, during or after the primary run. What it pays is never paid again: the primary leaves those adjustments out.",
-      "basisAfterGenerate": "After Generate, anyone can be set the other way from the Basis column of the run's payslips.",
+      "basisAfterGenerate": "Each person can be set the other way on the run page: in the list of its people before Generate, or in the Basis column after it.",
       "ready": {
         "unprocessedPunches": "Unprocessed punches",
         "unresolvedPinPunches": "Unresolved PINs",
@@ -3027,6 +3048,50 @@
         "locked": "Locked"
       },
       "empty": "No payroll runs yet."
+    },
+    "server": {
+      "theRun": "the run",
+      "listJoin": ", ",
+      "peopleJoin": "; ",
+      "readyAnomalies_one": "Attendance for {{period}} has {{count}} undecided anomaly up to {{upTo}} (late arrival, early departure or missing punch). Decide them in Attendance > Anomalies before running payroll.",
+      "readyAnomalies_other": "Attendance for {{period}} has {{count}} undecided anomalies up to {{upTo}} (late arrival, early departure or missing punch). Decide them in Attendance > Anomalies before running payroll.",
+      "readyUnrostered_one": "Attendance for {{period}} has {{count}} day with punches that the approved roster does not know and nobody has decided, up to {{upTo}}. Decide them in Attendance > Daily Attendance before running payroll.",
+      "readyUnrostered_other": "Attendance for {{period}} has {{count}} days with punches that the approved roster does not know and nobody has decided, up to {{upTo}}. Decide them in Attendance > Daily Attendance before running payroll.",
+      "readyNotReady": "Attendance for {{period}} is not ready for payroll up to {{upTo}}. Open the readiness check and clear the counts.",
+      "notReadyPeople": "Paid by attendance and not ready: {{names}}.",
+      "notReadyPeopleMore_one": "Paid by attendance and not ready: {{names}} and {{count}} more.",
+      "notReadyPeopleMore_other": "Paid by attendance and not ready: {{names}} and {{count}} more.",
+      "fullNotCounted": "People on full salary in this run are not counted.",
+      "staleApprove_one": "This run is out of date: what {{count}} payslip was computed from changed after it was generated ({{what}}). Regenerate the run, check it, then approve it.",
+      "staleApprove_other": "This run is out of date: what {{count}} payslips were computed from changed after it was generated ({{what}}). Regenerate the run, check it, then approve it.",
+      "staleReview_one": "This run is out of date: what {{count}} payslip was computed from changed after it was generated ({{what}}). Regenerate the run, check it, then send it to review.",
+      "staleReview_other": "This run is out of date: what {{count}} payslips were computed from changed after it was generated ({{what}}). Regenerate the run, check it, then send it to review.",
+      "changedApprove": "A change was saved after the run was last generated. Regenerate the run, check it, then approve.",
+      "changedReview": "A change was saved after the run was last generated. Regenerate the run, check it, then send it to review.",
+      "regeneratedSinceOpened": "The run was regenerated after you opened it. Open it again, check it, then approve.",
+      "ownPay": "Nobody changes their own pay, except the Owner and the Admin. Ask another person who may edit payroll.",
+      "lineNowReads": "This line now reads {{amount}} (the run was regenerated after you opened it). Open the payslip again.",
+      "lineChangedMeanwhile": "Somebody changed this line after you opened it: it now reads {{amount}}, waiting for the run to be regenerated. Open the payslip again.",
+      "computedDifferently_one": "{{count}} edited line was computed differently after it was edited ({{what}}). HR keeps each edit (saves it again) or takes it back, then approve.",
+      "computedDifferently_other": "{{count}} edited lines were computed differently after they were edited ({{what}}). HR keeps each edit (saves it again) or takes it back, then approve.",
+      "notRegenerated": "Saved. The run must be regenerated by someone who prepares payroll.",
+      "regenerateFailed": "Saved, but the run could not be regenerated. Regenerate it from the run page."
+    },
+    "note": {
+      "nssfEmployee": "NSSF employee share on the wage base",
+      "nssfEmployer": "NSSF employer share (all schemes)",
+      "incomeTax": "Income tax, annualised then divided by 12",
+      "remaining": "Remaining after this: {{amount}}",
+      "remainingAbove": "Remaining after this: 0.00 ({{above}} more than was still owed on the advance)",
+      "instalmentCapped": "Instalment of {{wanted}} capped at the net: {{carried}} carried to the next run. Remaining after this: {{amount}}"
+    },
+    "people": {
+      "title_one": "{{count}} person in this run",
+      "title_other": "{{count}} people in this run",
+      "hint": "Before the first Generate: each person's pay basis and what holds their month back.",
+      "hintSet": "Before the first Generate: tap a pay basis to set one person the other way. Somebody paid by attendance whose month is not ready makes Generate refuse.",
+      "ready": "Attendance ready",
+      "notReady": "Not ready: {{counts}}"
     }
   },
   "access": {
@@ -4701,7 +4766,12 @@
       "confirmBody": "Post {{total}} USD to the SIS at {{url}}, dated {{date}}?",
       "confirmBodySendDay": "Post {{total}} USD to the SIS at {{url}}, dated the day it is sent?",
       "confirmOnce": "SIS saves and posts these expenses at once. Only a SIS manager can cancel them there.",
-      "confirmByHand": "This run was approved on {{date}}. If its salaries were already entered in SIS by hand, do not post it."
+      "confirmByHand": "This run was approved on {{date}}. If its salaries were already entered in SIS by hand, do not post it.",
+      "problem": {
+        "noSisBranch": "{{branch}} has no SIS branch. Choose one on the SIS link page (or a default SIS branch).",
+        "noBranch_one": "{{count}} employee has no branch. Choose a default SIS branch on the SIS link page.",
+        "noBranch_other": "{{count}} employees have no branch. Choose a default SIS branch on the SIS link page."
+      }
     },
     "link": {
       "title": "SIS link",
