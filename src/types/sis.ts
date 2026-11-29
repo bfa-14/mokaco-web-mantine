@@ -40,7 +40,12 @@ export interface SisLinkView {
   sameServer: boolean
   /** SIS refused the saved password then: nothing signs in to SIS with it until the SIS user or these settings are saved again. */
   signInRefusedAtUtc: string | null
+  /** Which problem `problem` is: the settings page words some of them itself ("enter them below"); null with none. */
+  problemCode?: SisProblemCode | null
 }
+
+/** What stops the link (the server's SisProblemCodes). */
+export type SisProblemCode = 'address' | 'liveFromTest' | 'databaseKey' | 'noUser' | 'userUnreadable' | 'noCompany' | 'signInRefused'
 
 export interface SisLinkSavePayload {
   enabled: boolean
@@ -166,7 +171,7 @@ export interface SisPostingAttempt {
 }
 
 /** The fixed sentences of the card, worded by the page itself (English or Arabic); null = the server's text as it is. */
-export type SisMessageCode = 'posted' | 'alreadyInSis' | 'notSent' | 'linkOff' | 'linkOffAtApproval' | 'stoppedHalfWay'
+export type SisMessageCode = 'posted' | 'alreadyInSis' | 'notSent' | 'linkOff' | 'linkOffAtApproval' | 'stoppedHalfWay' | 'closedDay'
 
 export interface SisRunView {
   payrollRunId: number
@@ -186,6 +191,10 @@ export interface SisRunView {
   approvedOn: string | null
   preview: SisPreview | null
   attempts: SisPostingAttempt[]
+  /** What stops every sign-in to SIS right now (a refused password, no SIS user...), for a run not posted yet: no Post / Retry while it lasts. */
+  linkProblem?: string | null
+  /** The figures of a `messageCode` sentence (closedDay: sisText - SIS's own words - and date). */
+  messageArgs?: Record<string, string> | null
 }
 
 export interface SisPostResult {

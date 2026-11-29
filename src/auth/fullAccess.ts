@@ -55,6 +55,15 @@ export function mayChangeOwnerRole({ callerRoles, isSelf, anyOwner }: OwnerRoleC
   return !isSelf && !anyOwner
 }
 
+/**
+ * Why the Owner role cannot be ticked here, in the API's words: nobody gives it to himself ("self"), and while there is an
+ * Owner only the Owner gives or takes it ("ownerOnly"). Null when it may be changed.
+ */
+export function ownerRoleHint(change: OwnerRoleChange): 'self' | 'ownerOnly' | null {
+  if (mayChangeOwnerRole(change)) return null
+  return change.isSelf && !change.anyOwner ? 'self' : 'ownerOnly'
+}
+
 /** What the page needs from the signed-in user to answer a permission question. */
 export interface PermissionSource {
   fullAccess?: unknown

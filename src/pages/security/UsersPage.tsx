@@ -11,7 +11,7 @@ import { rolesService, signaturesService, usersService } from '../../services/se
 import { GridHeaderContent } from '../../components/grid/GridHeaderFilter'
 import { getErrorMessage } from '../../api/errorMessage'
 import { useAuth } from '../../auth/useAuth'
-import { isOwnerRole, keepOwnerRoleAsIs, mayChangeOwnerRole } from '../../auth/fullAccess'
+import { isOwnerRole, keepOwnerRoleAsIs, mayChangeOwnerRole, ownerRoleHint } from '../../auth/fullAccess'
 import { roleIdsOf, roleNamesOf } from '../../types/security'
 import type {
   Role,
@@ -645,7 +645,9 @@ export default function UsersPage() {
           />
           {!mayOwnerEdit && ownerRoleIds.size > 0 && (
             <p className="hint" style={{ marginTop: 6 }}>
-              {t('security.users.ownerRoleOnly')}
+              {ownerRoleHint({ callerRoles: me?.roles, isSelf: rolesTarget?.userId === me?.userId, anyOwner }) === 'self'
+                ? t('security.users.ownerRoleSelf')
+                : t('security.users.ownerRoleOnly')}
             </p>
           )}
           {rolesTarget && rolesTarget.roles == null && (

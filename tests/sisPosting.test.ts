@@ -14,6 +14,7 @@ import {
   sisAction,
   sisBranchOptions,
   sisConfirmFacts,
+  sisLinkProblem,
   sisMessage,
   sisRetryDelayMs,
   sisMapChanged,
@@ -21,10 +22,13 @@ import {
   sisShownRows,
   sisShownTotal,
   sisStateTone,
+  sisTestResetKey,
   sisTestTone,
   SIS_POLL_LIMIT,
 } from '../src/pages/payroll/sisPostingRules.ts'
 import type { SisBranchMapRow, SisPostingAttempt, SisRunView } from '../src/types/sis.ts'
+import en from '../src/i18n/en.json' with { type: 'json' }
+import ar from '../src/i18n/ar.json' with { type: 'json' }
 
 function view(over: Partial<SisRunView> = {}): SisRunView {
   return {
@@ -171,8 +175,9 @@ test('the card words its fixed sentences itself, from the answer, and shows SIS 
   assert.deepEqual(sisMessage(view({ state: 'posted', messageCode: 'alreadyInSis', expenseNumbers: 'EXP-2026-00012', attempts: [found] }), money), {
     key: 'sis.run.msg.alreadyInSis', values: { numbers: 'EXP-2026-00012' },
   })
-  for (const code of ['notSent', 'linkOff', 'linkOffAtApproval', 'stoppedHalfWay'] as const)
+  for (const code of ['notSent', 'linkOff', 'stoppedHalfWay'] as const)
     assert.deepEqual(sisMessage(view({ messageCode: code }), money), { key: `sis.run.msg.${code}` })
+  assert.deepEqual(sisMessage(view({ messageCode: 'linkOffAtApproval', linkEnabled: false }), money), { key: 'sis.run.msg.linkOffAtApproval' })
   // SIS's own refusal: the server's sentence as it is
   assert.deepEqual(sisMessage(view({ state: 'failed', messageCode: null, message: 'SIS refused the expenses: Hamra: closed.' }), money), {
     text: 'SIS refused the expenses: Hamra: closed.',
@@ -204,4 +209,67 @@ test('a branch with no SIS branch and nothing to send is a row of its own, marke
   const rows = sisShownRows(v)
   assert.deepEqual(rows.map((r) => r.noSisBranch), [false, false, true])
   assert.equal(sisShownTotal(rows), 4444.85)
+})
+
+test('a day closed in SIS is worded by the page itself, SIS own words quoted as a figure; the server sentence stays the fallback', () => {
+  const money = (v: number) => v.toFixed(2)
+  const english = 'SIS did not save the expenses: the day is closed in SIS (Monday 30 Nov 2026 is closed for Hamra. Ask a manager to reopen it.). Nothing was saved in SIS...'
+  const closed = view({
+    state: 'failed',
+    messageCode: 'closedDay',
+    message: english,
+    messageArgs: { sisText: 'Monday 30 Nov 2026 is closed for Hamra. Ask a manager to reopen it.', date: '2026-11-30' },
+  })
+  assert.deepEqual(sisMessage(closed, money), {
+    key: 'sis.run.msg.closedDay',
+    values: { sisText: 'Monday 30 Nov 2026 is closed for Hamra. Ask a manager to reopen it.', date: '2026-11-30' },
+  })
+  assert.deepEqual(sisMessage({ ...closed, messageArgs: { sisText: 'x is closed for Hamra.', date: '' } }, money), {
+    key: 'sis.run.msg.closedDayNoDate',
+    values: { sisText: 'x is closed for Hamra.' },
+  })
+  assert.deepEqual(sisMessage({ ...closed, messageArgs: null }, money), { text: english })   // an older server: its sentence
+})
+
+test('the link was off at the approval: once it is on, the sentence says to use Post to SIS', () => {
+  const money = (v: number) => v.toFixed(2)
+  const skipped = { state: 'skipped' as const, messageCode: 'linkOffAtApproval' as const, message: 'Not sent: the SIS link was off when the run was approved.' }
+  assert.deepEqual(sisMessage(view({ ...skipped, linkEnabled: false }), money), { key: 'sis.run.msg.linkOffAtApproval' })
+  assert.deepEqual(sisMessage(view({ ...skipped, linkEnabled: true }), money), { key: 'sis.run.msg.linkOffAtApprovalNowOn' })
+})
+
+test('the settings page words the problems that would send the reader to itself, and shows the others as the server says them', () => {
+  assert.equal(sisLinkProblem({ problem: null, problemCode: null }), null)
+  assert.deepEqual(sisLinkProblem({ problem: 'The SIS user is not saved. Enter them on the SIS link page.', problemCode: 'noUser' }),
+    { key: 'sis.link.problemHere.noUser' })
+  assert.deepEqual(sisLinkProblem({ problem: 'x', problemCode: 'userUnreadable' }), { key: 'sis.link.problemHere.userUnreadable' })
+  assert.deepEqual(sisLinkProblem({ problem: 'x', problemCode: 'noCompany' }), { key: 'sis.link.problemHere.noCompany' })
+  assert.deepEqual(sisLinkProblem({ problem: 'The SIS address must look like https://...', problemCode: 'address' }),
+    { text: 'The SIS address must look like https://...' })
+  assert.deepEqual(sisLinkProblem({ problem: 'From an older server', problemCode: undefined }), { text: 'From an older server' })
+})
+
+test('the last connection test is dropped once the link or the SIS user is saved again', () => {
+  const before = { modifiedAtUtc: '2026-11-29T10:00:00', credentialsAtUtc: '2026-11-29T09:00:00', credentialsSaved: true, signInRefusedAtUtc: '2026-11-29T10:05:00' }
+  const key = sisTestResetKey(before)
+  assert.equal(sisTestResetKey({ ...before }), key)
+  assert.notEqual(sisTestResetKey({ ...before, credentialsAtUtc: '2026-11-29T11:00:00', signInRefusedAtUtc: null }), key)   // a new SIS user
+  assert.notEqual(sisTestResetKey({ ...before, modifiedAtUtc: '2026-11-29T11:00:00' }), key)                                // the settings
+  assert.notEqual(sisTestResetKey({ ...before, credentialsSaved: false, credentialsAtUtc: null }), key)                     // removed
+})
+
+test('the new sentences are in English and Arabic, none empty, with the same figures', () => {
+  const read = (d: unknown, key: string) => key.split('.').reduce<unknown>((n, k) => (n as Record<string, unknown> | undefined)?.[k], d) as string | undefined
+  const figures = (text: string) => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort()
+  for (const key of ['sis.run.msg.closedDay', 'sis.run.msg.closedDayNoDate', 'sis.run.msg.linkOffAtApprovalNowOn', 'sis.link.problemHere.noUser',
+    'sis.link.problemHere.userUnreadable', 'sis.link.problemHere.noCompany', 'security.users.ownerRoleSelf']) {
+    const e = read(en, key)
+    const a = read(ar, key)
+    assert.ok(e && e.trim(), `en ${key}`)
+    assert.ok(a && a.trim(), `ar ${key}`)
+    assert.deepEqual(figures(a!), figures(e!), key)
+  }
+  // the Arabic sentence names the page's own Arabic labels: the Retry button and the date option
+  assert.ok(read(ar, 'sis.run.msg.closedDay')!.includes(read(ar, 'sis.run.retry')!))
+  assert.ok(read(ar, 'sis.run.msg.closedDay')!.includes(read(ar, 'sis.link.dateSendDay')!))
 })

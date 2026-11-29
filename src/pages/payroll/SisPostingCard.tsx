@@ -158,8 +158,15 @@ export function SisPostingCard({ runId, runStatus }: { runId: number; runStatus:
       )}
 
       {error && (
-        <div className="alert alert--error gw-check" role="alert">
+        <div className="alert alert--error gw-check" role="alert" dir="auto">
           {error}
+        </div>
+      )}
+
+      {/* what stops every sign-in (a refused password, no SIS user...): no Post / Retry until it is fixed on the SIS link page */}
+      {!posted && view.linkProblem && (
+        <div className="alert alert--warning gw-check" dir="auto">
+          {view.linkProblem}
         </div>
       )}
 

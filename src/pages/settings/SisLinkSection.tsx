@@ -7,7 +7,7 @@ import { Modal } from '../../components/dialogs'
 import { sisLinkService } from '../../services/sisService'
 import type { SisBranch, SisDateRule, SisLinkView, SisPaymentType, SisTestResult } from '../../types/sis'
 import { stamp } from '../bookings/bookingShared'
-import { sisBranchOptions, sisMapChanged, sisMapItems, sisTestTone } from '../payroll/sisPostingRules'
+import { sisBranchOptions, sisLinkProblem, sisMapChanged, sisMapItems, sisTestResetKey, sisTestTone } from '../payroll/sisPostingRules'
 import { SettingRow, SettingRows, SettingsCard } from './SettingsCard'
 import '../bookings/payments.css'
 
@@ -71,7 +71,7 @@ export function SisLinkSection({ refreshKey }: { refreshKey: number }) {
 
   if (error && !view) {
     return (
-      <div className="alert alert--error" role="alert">
+      <div className="alert alert--error" role="alert" dir="auto">
         {error}
       </div>
     )
@@ -87,7 +87,7 @@ export function SisLinkSection({ refreshKey }: { refreshKey: number }) {
   return (
     <div className="set-stack">
       {error && (
-        <div className="alert alert--error" role="alert">
+        <div className="alert alert--error" role="alert" dir="auto">
           {error}
         </div>
       )}
@@ -101,7 +101,8 @@ export function SisLinkSection({ refreshKey }: { refreshKey: number }) {
         onLoaded={setSisBranches}
         onSaved={reload}
       />
-      <TestCard onBranches={setSisBranches} />
+      {/* a saved change of the link or the SIS user makes the last test's result stale: it starts again empty */}
+      <TestCard key={`test-${sisTestResetKey(view)}`} onBranches={setSisBranches} />
     </div>
   )
 }
@@ -151,6 +152,8 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
 
   // Turning the link on is asked for twice: from then on every approved run reaches SIS.
   const turningOn = form.enabled && !view.enabled
+  const problemSentence = sisLinkProblem(view)
+  const problem = problemSentence == null ? null : 'text' in problemSentence ? problemSentence.text : t(problemSentence.key)
 
   return (
     <SettingsCard
@@ -169,9 +172,9 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
           {t('sis.link.signInRefused', { when: stamp(view.signInRefusedAtUtc) })}
         </div>
       ) : (
-        view.problem && (
+        problem && (
           <div className="alert alert--warning gw-check" dir="auto">
-            {view.problem}
+            {problem}
           </div>
         )
       )}
@@ -269,7 +272,7 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
       </SettingRows>
 
       {error && (
-        <div className="alert alert--error gw-check" role="alert">
+        <div className="alert alert--error gw-check" role="alert" dir="auto">
           {error}
         </div>
       )}
@@ -365,7 +368,7 @@ function UserCard({ view, onChanged }: { view: SisLinkView; onChanged: () => voi
         />
       </div>
       {error && (
-        <div className="alert alert--error" role="alert">
+        <div className="alert alert--error" role="alert" dir="auto">
           {error}
         </div>
       )}
@@ -480,7 +483,7 @@ function BranchMapCard({
         })}
       </SettingRows>
       {error && (
-        <div className="alert alert--error gw-check" role="alert">
+        <div className="alert alert--error gw-check" role="alert" dir="auto">
           {error}
         </div>
       )}
@@ -522,7 +525,7 @@ function TestCard({ onBranches }: { onBranches: (branches: SisBranch[]) => void 
         </Button>
       </div>
       {error && (
-        <div className="alert alert--error gw-check" role="alert">
+        <div className="alert alert--error gw-check" role="alert" dir="auto">
           {error}
         </div>
       )}
@@ -535,7 +538,9 @@ function TestCard({ onBranches }: { onBranches: (branches: SisBranch[]) => void 
           <ul className="sis-steps">
             {result.steps.map((step, index) => (
               <li key={`${step.step}-${index}`}>
-                <span className={`pay-tag pay-tag--${sisTestTone(step.outcome)}`}>{t(`sis.test.outcome.${step.outcome}`)}</span> {step.message}
+                <span className={`pay-tag pay-tag--${sisTestTone(step.outcome)}`}>{t(`sis.test.outcome.${step.outcome}`)}</span>{' '}
+                {/* the server's English sentence: its own direction, so its punctuation stays in place on an Arabic page */}
+                <span dir="auto">{step.message}</span>
               </li>
             ))}
           </ul>

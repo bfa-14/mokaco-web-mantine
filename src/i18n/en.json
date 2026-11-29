@@ -2793,7 +2793,8 @@
         "signature": "Signature",
         "actions": "Actions"
       },
-      "ownerRoleOnly": "Only the Owner can give or take the Owner role."
+      "ownerRoleOnly": "Only the Owner can give or take the Owner role.",
+      "ownerRoleSelf": "You cannot give yourself the Owner role."
     }
   },
   "core": {
@@ -4265,7 +4266,10 @@
         "notSent": "Not sent to SIS yet.",
         "linkOff": "Not sent: the SIS link is off.",
         "linkOffAtApproval": "Not sent: the SIS link was off when the run was approved. Turn it on, then use \"Post to SIS\".",
-        "stoppedHalfWay": "The last attempt stopped before SIS answered. Retry: it looks in SIS first, so nothing is posted twice."
+        "stoppedHalfWay": "The last attempt stopped before SIS answered. Retry: it looks in SIS first, so nothing is posted twice.",
+        "linkOffAtApprovalNowOn": "Not sent: the SIS link was off when the run was approved. It is on now: use \"Post to SIS\".",
+        "closedDay": "SIS did not save the expenses: the day is closed in SIS ({{sisText}}). Nothing was saved in SIS, and nothing is retried by itself. Ask the SIS manager (a SIS user with the Daily Closing \"Reopen\" permission) to reopen {{date}} for the branch named, then press \"Retry\"; or choose \"The day it is sent\" on the SIS link page and press \"Retry\".",
+        "closedDayNoDate": "SIS did not save the expenses: the day is closed in SIS ({{sisText}}). Nothing was saved in SIS, and nothing is retried by itself. Ask the SIS manager (a SIS user with the Daily Closing \"Reopen\" permission) to reopen the day for the branch named, then press \"Retry\"; or choose \"The day it is sent\" on the SIS link page and press \"Retry\"."
       },
       "waitUntil": "SIS may still be saving the last attempt. Retry is possible from {{time}}.",
       "noSisBranch": "No SIS branch",
@@ -4308,7 +4312,12 @@
       "confirmTitle": "Turn on the SIS link?",
       "confirmBody": "From now on, each payroll run the Owner approves is posted to the expenses of the SIS at {{url}}.",
       "confirm": "Turn it on",
-      "signInRefused": "SIS refused the saved SIS user's password ({{when}}). Nothing signs in to SIS with it until the SIS user, or these settings, are saved again: check the e-mail and password in SIS first (5 wrong passwords in a row lock the SIS account for 15 minutes)."
+      "signInRefused": "SIS refused the saved SIS user's password ({{when}}). Nothing signs in to SIS with it until the SIS user, or these settings, are saved again: check the e-mail and password in SIS first (5 wrong passwords in a row lock the SIS account for 15 minutes).",
+      "problemHere": {
+        "noUser": "The SIS user's e-mail and password are not saved. Enter them below, in \"SIS user\".",
+        "userUnreadable": "The saved SIS user cannot be opened on this server (it was saved on another one). Enter the e-mail and password again below, in \"SIS user\".",
+        "noCompany": "The SIS company is not set. Enter its id or code below, in \"SIS company\"."
+      }
     },
     "user": {
       "title": "SIS user",

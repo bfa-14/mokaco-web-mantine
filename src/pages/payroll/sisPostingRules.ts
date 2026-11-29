@@ -17,6 +17,7 @@
 import type {
   SisBranch,
   SisBranchMapRow,
+  SisLinkView,
   SisPostingRowRecord,
   SisPostingState,
   SisRunView,
@@ -43,9 +44,20 @@ export function sisMessage(view: SisRunView | null, money: (v: number) => string
         : { key: 'sis.run.msg.postedNoDate', values: { numbers, total: money(posted?.totalUsd ?? 0) } }
     case 'alreadyInSis':
       return { key: 'sis.run.msg.alreadyInSis', values: { numbers } }
+    case 'linkOffAtApproval':
+      // the link was off at the approval; once it is on, the sentence says what to do now
+      return { key: view.linkEnabled ? 'sis.run.msg.linkOffAtApprovalNowOn' : 'sis.run.msg.linkOffAtApproval' }
+    case 'closedDay': {
+      // the page's own words (they name its own Retry button and date option), SIS's words quoted as figures
+      const sisText = view.messageArgs?.sisText
+      const date = view.messageArgs?.date
+      if (!sisText) return view.message ? { text: view.message } : null
+      return date
+        ? { key: 'sis.run.msg.closedDay', values: { sisText, date } }
+        : { key: 'sis.run.msg.closedDayNoDate', values: { sisText } }
+    }
     case 'notSent':
     case 'linkOff':
-    case 'linkOffAtApproval':
     case 'stoppedHalfWay':
       return { key: `sis.run.msg.${view.messageCode}` }
     default:
@@ -175,6 +187,25 @@ export function sisShownTotal(rows: SisShownRow[]): number {
 }
 
 /* ---- Settings > SIS link ---------------------------------------------------------------------------------- */
+
+/** The problem banner of the settings page: the page's own words where the server's would send the reader to this very
+ *  page ("enter them on the SIS link page"); the server's sentence otherwise; null with none. */
+export function sisLinkProblem(view: Pick<SisLinkView, 'problem' | 'problemCode'>): SisSentence | null {
+  if (!view.problem) return null
+  switch (view.problemCode) {
+    case 'noUser':
+    case 'userUnreadable':
+    case 'noCompany':
+      return { key: `sis.link.problemHere.${view.problemCode}` }
+    default:
+      return { text: view.problem }
+  }
+}
+
+/** What a saved change of the link makes stale (the last connection test's result): a key that changes with it. */
+export function sisTestResetKey(view: Pick<SisLinkView, 'modifiedAtUtc' | 'credentialsAtUtc' | 'credentialsSaved' | 'signInRefusedAtUtc'>): string {
+  return [view.modifiedAtUtc ?? '', view.credentialsAtUtc ?? '', view.credentialsSaved ? '1' : '0', view.signInRefusedAtUtc ?? ''].join('|')
+}
 
 /** The choices of the branch map dropdowns: SIS's branches loaded from SIS, plus any saved one SIS did not list. */
 export function sisBranchOptions(loaded: SisBranch[] | null, saved: { id: number | null; name: string | null }[]): { value: string; label: string }[] {

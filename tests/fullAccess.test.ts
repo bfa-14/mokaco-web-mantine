@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isFullAccessRole, isOwnerRole, keepOwnerRoleAsIs, mayChangeOwnerRole, permissionCheck } from '../src/auth/fullAccess.ts'
+import { isFullAccessRole, isOwnerRole, keepOwnerRoleAsIs, mayChangeOwnerRole, ownerRoleHint, permissionCheck } from '../src/auth/fullAccess.ts'
 import { exemptCardMode } from '../src/pages/hr/exemptRules.ts'
 
 test('the Owner and the Admin under their spellings, and nobody else', () => {
@@ -39,6 +39,16 @@ test('only the Owner gives or takes the Owner role; the first Owner is named by 
   assert.equal(mayChangeOwnerRole({ callerRoles: ['Admin'], isSelf: true, anyOwner: false }), false)
   assert.equal(mayChangeOwnerRole({ callerRoles: ['Admin'], isSelf: false, anyOwner: false }), true)
   assert.equal(mayChangeOwnerRole({ callerRoles: null, isSelf: false, anyOwner: true }), false)
+})
+
+test('the hint beside a locked Owner role names the rule that applies, as the API words it', () => {
+  // nobody holds the Owner role: the Admin may name the first Owner for somebody else, never himself
+  assert.equal(ownerRoleHint({ callerRoles: ['Admin'], isSelf: true, anyOwner: false }), 'self')
+  assert.equal(ownerRoleHint({ callerRoles: ['Admin'], isSelf: false, anyOwner: false }), null)
+  // there is an Owner: only the Owner gives or takes it
+  assert.equal(ownerRoleHint({ callerRoles: ['Admin'], isSelf: false, anyOwner: true }), 'ownerOnly')
+  assert.equal(ownerRoleHint({ callerRoles: ['Admin'], isSelf: true, anyOwner: true }), 'ownerOnly')
+  assert.equal(ownerRoleHint({ callerRoles: ['Owner'], isSelf: true, anyOwner: true }), null)
 })
 
 test('a picker that may not change the Owner role keeps it as it was', () => {
