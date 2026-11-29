@@ -10,11 +10,13 @@
  *   - Reopen by the General Manager + the Owner: approved or rejected requests with a decision that
  *     still stands, two different people (QA3 WF-14).
  *   - HR's single-signature reopen: cancelled requests only (QA3 WF-14).
- *   - Cancel: the requester, the employee concerned, or HR / Admin — what the API allows.
+ *   - Cancel: the requester, the employee concerned, or HR / the Owner / the Admin — what the API allows.
  *
- * No imports but types, and nothing that reads the browser: `npm test` runs this with Node alone.
+ * No imports but types and the full-access role names (src/auth/fullAccess.ts, itself import-free), and nothing that
+ * reads the browser: `npm test` runs this with Node alone.
  */
 import type { RequestReversal, RequestStep, SignatureLogEntry } from '../../types/workflow'
+import { isFullAccessRole } from '../../auth/fullAccess.ts'
 
 /** The company's day. "Same day" for a retract is the Beirut calendar day, in SQL and here. */
 export const BUSINESS_TIME_ZONE = 'Asia/Beirut'
@@ -149,11 +151,12 @@ export function canHrReopen(status: string, mayMoveVersions: boolean): boolean {
   return status === 'Cancelled' && mayMoveVersions
 }
 
-/** The roles that may cancel SOMEBODY ELSE'S request — what the API allows (HR, Admin). */
-export const CANCEL_ROLES: readonly string[] = ['HR', 'Admin']
+/** The roles that may cancel SOMEBODY ELSE'S request — what the API allows: HR, and the Owner and the Admin, who
+    hold everything (script 126; src/auth/fullAccess.ts names them). */
+export const CANCEL_ROLES: readonly string[] = ['HR']
 
 export function holdsCancelRole(roles: readonly string[]): boolean {
-  return roles.some((r) => CANCEL_ROLES.some((c) => c.toLowerCase() === r.toLowerCase()))
+  return roles.some((r) => isFullAccessRole(r) || CANCEL_ROLES.some((c) => c.toLowerCase() === r.toLowerCase()))
 }
 
 /** The sentence a lost race arrives with (409): the screen is stale and must be read again. */

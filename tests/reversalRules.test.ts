@@ -170,10 +170,12 @@ test('HR’s single-signature reopen is for cancelled requests only', () => {
   assert.equal(canHrReopen('Cancelled', false), false)
 })
 
-test('Cancel is offered to HR and Admin (the Owner is not one of the API’s roles)', () => {
+test('Cancel is offered to HR, the Owner and the Admin (the two hold everything, script 126)', () => {
   assert.equal(holdsCancelRole(['hr']), true)
   assert.equal(holdsCancelRole(['Admin']), true)
-  assert.equal(holdsCancelRole(['Owner']), false)
+  assert.equal(holdsCancelRole(['Owner']), true)
+  assert.equal(holdsCancelRole(['System Admin']), true)
+  assert.equal(holdsCancelRole(['Manager', 'General Manager']), false)
   assert.equal(holdsCancelRole([]), false)
 })
 

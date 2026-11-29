@@ -143,7 +143,7 @@ export default function RolePermissionsPage() {
     try {
       await rolesService.setRolePermissions(selectedRoleId, [...assigned])
       setOriginal(new Set(assigned))
-      notify('Permissions saved.', 'success', 2500)
+      notify(t('security.rolePermissions.saved'), 'success', 2500)
     } catch (err) {
       notify(getErrorMessage(err), 'error', 4500)
     } finally {
@@ -152,23 +152,26 @@ export default function RolePermissionsPage() {
   }
 
   const selectedRole = roles.find((r) => r.roleId === selectedRoleId) ?? null
+  /* The Owner and the Admin hold every permission, always (script 126): every box ticked and locked, nothing to save.
+     The server refuses a change to them anyway; ticking from the role's flag, not the list it sent, keeps a code added
+     after the list was read ticked too. */
+  const locked = selectedRole?.fullAccess === true
+  const isChecked = (permissionId: number) => locked || assigned.has(permissionId)
 
   return (
     <div>
       <div className="page-head">
         <div>
-          <h1 className="page-title">Role Permissions</h1>
-          <p className="page-subtitle">
-            Choose a role, then assign which permissions it grants.
-          </p>
+          <h1 className="page-title">{t('security.rolePermissions.title')}</h1>
+          <p className="page-subtitle">{t('security.rolePermissions.subtitle')}</p>
         </div>
         <div className="page-head-actions">
           <Button
             leftSection={<IconDeviceFloppy size={16} />}
-            disabled={selectedRoleId == null || !dirty || saving}
+            disabled={selectedRoleId == null || locked || !dirty || saving}
             onClick={() => void save()}
           >
-            {saving ? 'Saving…' : 'Save Changes'}
+            {saving ? t('common.saving') : t('security.rolePermissions.save')}
           </Button>
         </div>
       </div>
@@ -187,26 +190,33 @@ export default function RolePermissionsPage() {
         <>
           <div className="card" style={{ marginBottom: 16 }}>
             <label className="form-label" htmlFor="role-select">
-              Role
+              {t('security.rolePermissions.role')}
             </label>
             <Select
               id="role-select"
-              data={roles.map((r) => ({ value: String(r.roleId), label: r.name }))}
+              data={roles.map((r) => ({
+                value: String(r.roleId),
+                label: r.fullAccess ? `${r.name} (${t('security.fullAccess.badge')})` : r.name,
+              }))}
               value={selectedRoleId != null ? String(selectedRoleId) : null}
-              placeholder="Select a role…"
+              placeholder={t('security.rolePermissions.selectRole')}
               w={320}
               onChange={(v) => onRoleChange(v != null ? Number(v) : null)}
             />
-            {selectedRole?.isSystem && (
+            {locked ? (
+              <p className="hint" style={{ marginTop: 8 }} role="note">
+                {t('security.fullAccess.note')}
+              </p>
+            ) : selectedRole?.isSystem && (
               <p className="hint" style={{ marginTop: 8 }}>
-                This is a system role — edit its permissions with care.
+                {t('security.rolePermissions.systemRole')}
               </p>
             )}
           </div>
 
           {selectedRoleId == null ? (
             <div className="card empty-state">
-              Select a role above to view and edit its permissions.
+              {t('security.rolePermissions.empty')}
             </div>
           ) : loadingRole ? (
             <div className="page-loading">
@@ -216,7 +226,7 @@ export default function RolePermissionsPage() {
             <div className="perm-modules">
               {grouped.map(([module, modulePermissions]) => {
                 const checkedCount = modulePermissions.filter((p) =>
-                  assigned.has(p.permissionId),
+                  isChecked(p.permissionId),
                 ).length
                 const allChecked = checkedCount === modulePermissions.length
 
@@ -229,6 +239,7 @@ export default function RolePermissionsPage() {
                       <Checkbox
                         checked={allChecked}
                         indeterminate={checkedCount > 0 && !allChecked}
+                        disabled={locked}
                         onChange={(e) =>
                           toggleModule(modulePermissions, e.currentTarget.checked)
                         }
@@ -242,7 +253,8 @@ export default function RolePermissionsPage() {
                       {modulePermissions.map((permission) => (
                         <div key={permission.permissionId} className="perm-item">
                           <Checkbox
-                            checked={assigned.has(permission.permissionId)}
+                            checked={isChecked(permission.permissionId)}
+                            disabled={locked}
                             /* The database's own Name is the default, so a permission added to
                                security.PERMISSION shows up here with its wording and no frontend
                                change. A translation is an OVERRIDE for the codes we have wording
