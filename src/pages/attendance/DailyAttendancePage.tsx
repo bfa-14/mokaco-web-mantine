@@ -36,6 +36,7 @@ import type {
   UnrosteredDay,
 } from '../../types/attendance'
 import type { Branch, EmployeeListItem } from '../../types/hr'
+import { withoutExempt } from '../hr/exemptRules'
 import { AnomalyIcon, DayFractionBar, StatusBadge } from './attendanceShared'
 import { PunchesGrid } from './PunchesGrid'
 import { NotOnRosterPanel } from './NotOnRosterPanel'
@@ -1596,7 +1597,8 @@ export default function DailyAttendancePage() {
         ])
         if (!cancelled) {
           setRows(records)
-          setEmployees(employeeList)
+          // Script 124: somebody set to "No salary, attendance or roster" has no attendance: not in the filters or the manual form.
+          setEmployees(withoutExempt(employeeList))
           setBranches(branchList)
           setError(null)
         }

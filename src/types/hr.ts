@@ -196,6 +196,11 @@ export interface EmployeeListItem {
   branch: string
   department: string
   position: string
+  /**
+   * "No salary, attendance or roster" (script 124): the list shows a badge; the roster grid and the attendance pickers
+   * leave the person out. False from an API whose database lacks the script.
+   */
+  isExempt?: boolean
 }
 
 /**
@@ -285,6 +290,8 @@ export interface EmployeeProfile {
   approvalTier: number
   /** Who this person reports to — set via its own PUT. Null for the top of a reporting line. */
   reportsToEmployeeId: number | null
+  /** "No salary, attendance or roster" (script 124) — set via its own PUT (EMP_EXEMPT_SET), never the edit form. */
+  isExempt?: boolean
   isDeleted: boolean
   createdAt: string
   createdBy: number | null
@@ -654,3 +661,37 @@ export interface LeaveLedgerPostRequest {
   note: string | null
 }
 
+/**
+ * What PUT /api/employees/{id}/exempt did (script 124). changed = false: the employee already had that value. Turning
+ * the setting on removes what is not paid yet; the counts say how much.
+ */
+export interface EmployeeExemptResult {
+  employeeId: number
+  isExempt: boolean
+  changed: boolean
+  rosterDaysRemoved: number
+  attendanceDaysRemoved: number
+  /** Unpaid attendance days kept because a correction request points at them (they are hidden like the rest). */
+  attendanceDaysKept: number
+  payslipsRemoved: number
+  /** Payroll runs not approved yet that lost the person's payslip: they must be regenerated before approval. */
+  runsOutOfDate: number
+  punchesSetAside: number
+}
+
+/** One change of "No salary, attendance or roster" — GET /api/employees/{id}/exempt-history, newest first. */
+export interface EmployeeExemptChange {
+  exemptLogId: number
+  employeeId: number
+  /** The value set: true = turned on. */
+  isExempt: boolean
+  changedAtUtc: string
+  changedByUserId: number | null
+  /** Null when the change was made outside the app. */
+  changedByName: string | null
+  note: string | null
+  rosterDaysRemoved: number
+  attendanceDaysRemoved: number
+  attendanceDaysKept: number
+  payslipsRemoved: number
+}

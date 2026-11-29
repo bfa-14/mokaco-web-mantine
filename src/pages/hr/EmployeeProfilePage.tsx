@@ -10,6 +10,7 @@ import { SalaryComponentsTab } from './SalaryComponentsTab'
 import { LeaveTab } from './LeaveTab'
 import { DocumentsTab } from './DocumentsTab'
 import { BranchHistoryTab } from './BranchHistoryTab'
+import { ExemptCard } from './ExemptCard'
 import type { EmployeeProfile } from '../../types/hr'
 import { chevronBack } from '../../i18n/physical'
 import { useAuth } from '../../auth/useAuth'
@@ -138,6 +139,11 @@ export default function EmployeeProfilePage() {
           <span className={terminated ? 'badge badge--off' : 'badge badge--on'}>
             {terminated ? 'Terminated' : 'Active'}
           </span>
+          {profile.isExempt && (
+            <span className="badge badge--muted" title={t('hr.exempt.label')}>
+              {t('hr.exempt.badge')}
+            </span>
+          )}
           {canEdit && (
             <Button leftSection={<IconPencil size={16} />} onClick={() => setEditVisible(true)}>
               {t('common.edit')}
@@ -180,6 +186,13 @@ export default function EmployeeProfilePage() {
               />
             </div>
           </div>
+          {/* Script 124: "No salary, attendance or roster" - who may change it is the card's own business (EMP_EXEMPT_SET). */}
+          <ExemptCard
+            employeeId={employeeId}
+            fullName={profile.fullName}
+            isExempt={Boolean(profile.isExempt)}
+            onChanged={() => void reload()}
+          />
         </Tabs.Panel>
 
         {canSeeSalary && (

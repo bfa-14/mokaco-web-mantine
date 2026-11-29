@@ -2515,7 +2515,8 @@
       "BOOKING_REPORT": "See the bookings report (revenue)",
       "SHIFTS_VIEW_BRANCH": "See my branch's weekly shifts",
       "PREP_BOOK_VIEW": "See the drink recipes",
-      "PREP_BOOK_MANAGE": "Upload or replace the recipe book"
+      "PREP_BOOK_MANAGE": "Upload or replace the recipe book",
+      "EMP_EXEMPT_SET": "Set \"No salary, attendance or roster\" on an employee"
     },
     "roles": {
       "rejectionEnds": "Rejection ends the request",
@@ -2924,6 +2925,46 @@
     "componentTypes": {
       "systemBadge": "System",
       "systemHint": "Payroll writes this type on every payslip: it cannot be renamed, deactivated or deleted."
+    },
+    "exempt": {
+      "label": "No salary, attendance or roster",
+      "hint": "Meant for the owner. This person keeps their employee record but gets no payslip, no attendance and no roster. It can be used for anyone.",
+      "badge": "Exempt",
+      "noPermission": "Only the owner or an administrator can change it.",
+      "confirmOnTitle": "Turn on \"No salary, attendance or roster\"?",
+      "confirmOnBody": "{{name}} will have no payslip, no attendance and no roster from now on. What is not paid yet is removed now: roster days, attendance days, and the payslip in a payroll run that is not approved. Punches from the fingerprint device are kept. Turning it off later brings nothing back.",
+      "confirmOffTitle": "Turn off \"No salary, attendance or roster\"?",
+      "confirmOffBody": "{{name}} can be rostered and paid again from now on. Nothing removed earlier comes back.",
+      "note": "Note (optional)",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "cancel": "Cancel",
+      "savedOn": "Turned on for {{name}}.",
+      "savedOff": "Turned off for {{name}}.",
+      "unchanged": "Nothing changed: it was already set.",
+      "failed": "Could not change the setting.",
+      "removedRoster_one": "{{count}} roster day removed.",
+      "removedRoster_other": "{{count}} roster days removed.",
+      "removedDays_one": "{{count}} attendance day removed.",
+      "removedDays_other": "{{count}} attendance days removed.",
+      "keptDays_one": "{{count}} attendance day kept because a correction request points at it.",
+      "keptDays_other": "{{count}} attendance days kept because correction requests point at them.",
+      "removedPayslips_one": "{{count}} payslip removed from a payroll run that is not approved: regenerate the run before approving it.",
+      "removedPayslips_other": "{{count}} payslips removed from payroll runs that are not approved: regenerate them before approving.",
+      "historyTitle": "Changes",
+      "historyEmpty": "Never changed.",
+      "historyLoadFailed": "Could not load the changes.",
+      "historyOn": "Turned on",
+      "historyOff": "Turned off",
+      "historySystem": "Outside the app",
+      "removedLine": "Roster days: {{roster}} · Attendance days: {{days}} · Payslips: {{payslips}}",
+      "cols": {
+        "when": "When",
+        "change": "Change",
+        "by": "By",
+        "note": "Note",
+        "removed": "Removed"
+      }
     }
   },
   "settings": {

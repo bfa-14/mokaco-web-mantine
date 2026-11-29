@@ -93,6 +93,8 @@ import {
 } from './rosterCounters'
 import type { CounterCell, EmployeeCounts, ShiftMove, StripWeek } from './rosterCounters'
 import { setupAfterStaffingSave, shiftInText } from './shiftCover'
+/* Script 124: somebody set to "No salary, attendance or roster" has no roster - never a row of the grid. */
+import { withoutExempt } from '../hr/exemptRules'
 
 /**
  * The roster matrix. Employees down the side, days across the top, one month at a time.
@@ -717,7 +719,7 @@ export default function RosterPage() {
           rosterService.get(span.from, span.to, undefined, branchFilter ?? undefined),
           rosterService.getGaps(from, to, branchFilter),
         ])
-      setEmployees(employeeList)
+      setEmployees(withoutExempt(employeeList))
       setShifts(shiftList)
       setAssignments(assignmentList)
       setGaps(gapList)
@@ -745,7 +747,7 @@ export default function RosterPage() {
             rosterService.getGaps(from, to, branchFilter),
           ])
         if (!cancelled) {
-          setEmployees(employeeList)
+          setEmployees(withoutExempt(employeeList))
           setShifts(shiftList)
           setAssignments(assignmentList)
           setGaps(gapList)
