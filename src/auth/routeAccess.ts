@@ -56,6 +56,8 @@ export const PERMISSION = {
   /** BUG-04: without it, the employee, attendance and roster lists are scoped BY THE SERVER to the caller's own rows and the branches they manage. Not a route gate — nothing here depends on it. */
   EMP_VIEW_ALL: 'EMP_VIEW_ALL',
   EMP_EDIT: 'EMP_EDIT',
+  /** Script 124: "No salary, attendance or roster" on an employee (Owner and Admin). Gates the switch on the profile, not a page. */
+  EMP_EXEMPT_SET: 'EMP_EXEMPT_SET',
   /* THE CONFIGURATION TRUSTS, split out of EMP_EDIT.
      Editing an employee and rewriting the branch list were the same permission until now, which
      meant anyone who could correct a phone number could also delete a department. These four are

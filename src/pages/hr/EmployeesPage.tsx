@@ -206,9 +206,20 @@ export default function EmployeesPage() {
         cell: (info) => {
           const emp = info.row.original
           return (
-            <a className="grid-link" onClick={() => navigate(`/hr/employees/${emp.employeeId}`)}>
-              {emp.fullName}
-            </a>
+            <>
+              <a className="grid-link" onClick={() => navigate(`/hr/employees/${emp.employeeId}`)}>
+                {emp.fullName}
+              </a>
+              {/* Script 124: "No salary, attendance or roster" - the owner, usually. */}
+              {emp.isExempt && (
+                <>
+                  {' '}
+                  <span className="badge badge--muted" title={t('hr.exempt.label')}>
+                    {t('hr.exempt.badge')}
+                  </span>
+                </>
+              )}
+            </>
           )
         },
       }),
