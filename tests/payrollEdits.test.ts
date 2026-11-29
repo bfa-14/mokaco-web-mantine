@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ADD_EXCLUDED_CODES, amountAbove, approveState, canAddComponent, canEditLines, canSetBasis, defaultInStatutoryBase,
-  editEffect, keepsZeroLine, ownChangeBlocked, payslipBasisNote, readEdit, summarizeChanges,
+  editEffect, effectKey, effectLimit, keepsZeroLine, ownChangeBlocked, payslipBasisNote, readEdit, seenAmount, summarizeChanges,
 } from '../src/pages/payroll/payrollEdits.ts'
 import { approveBody, STALE_SOURCE_ORDER } from '../src/pages/payroll/payrollRunRules.ts'
 import type { LineEditRow, PayrollRunChanges, RunChangeSummary } from '../src/types/payroll.ts'
@@ -99,7 +99,8 @@ test('what an edit means for its record', () => {
   const f = (sourceType: string, newAmount: number, computed: number, code: string | null = null, sourceLimit: number | null = null) =>
     editEffect({ sourceType, componentCode: code, computed, newAmount, isAdded: false, sourceLimit })
   assert.equal(f('Salary', 0, 2000, 'BASIC'), 'BasicZero')
-  assert.equal(f('Salary', 2200, 2000, 'BASIC'), 'SameMonth')
+  assert.equal(f('Salary', 2200, 2000, 'BASIC'), 'BasicChanged')     // says the day rate of the deductions stays
+  assert.equal(f('Salary', 120, 100, null), 'SameMonth')
   assert.equal(f('Tip', 40, 50, null, 50), 'TipLower')
   assert.equal(f('Tip', 60, 50, null, 50), 'TipAbove')
   assert.equal(f('Expense', 0, 80, null, 80), 'ExpenseNextRun')
@@ -135,9 +136,36 @@ test('red: waiting, not applied, changed, made by the person paid, or giving mon
   assert.equal(readEdit(edit({ byPersonPaid: true })).red, true)
   assert.equal(readEdit(edit({ newAmount: 0 })).red, true)                                       // basic at 0
   assert.equal(readEdit(edit({ sourceType: 'Advance', componentCode: 'ADVANCE', newAmount: 700, computedAtEdit: 200, sourceLimit: 600 })).red, true)
-  assert.deepEqual(readEdit(edit({ state: 'Exempt', byPersonPaid: true })), { effect: 'SameMonth', red: false, grey: true })
-  // once approved the record's figure has moved: the "above" check is not made
-  assert.equal(readEdit(edit({ sourceType: 'Advance', componentCode: 'ADVANCE', newAmount: 300, computedAtEdit: 200, sourceLimit: 100 }), false).effect, 'AdvanceReduced')
+  assert.deepEqual(readEdit(edit({ state: 'Exempt', byPersonPaid: true })), { effect: 'BasicChanged', red: false, grey: true, done: false, limit: null })
+})
+
+test('after approval: past tense, against the record\'s figure approval kept (the server sends it), never what is left now', () => {
+  // the advance: 650 deducted while 600 was owed - approval repaid 600, the 50 above stays a plain deduction (red)
+  const adv = readEdit(edit({ sourceType: 'Advance', componentCode: 'ADVANCE', newAmount: 650, computedAtEdit: 200, computedAmount: 200, sourceLimit: 600 }), 'Approved')
+  assert.deepEqual(adv, { effect: 'AdvanceAbove', red: true, grey: false, done: true, limit: 600 })
+  assert.equal(amountAbove(650, adv.limit), 50)
+  assert.equal(effectKey(adv.effect, adv.done), 'payroll.edit.effectDone.AdvanceAbove')
+  // the tip: 70 paid where 50 was distributed, 20 above
+  const tip = readEdit(edit({ sourceType: 'Tip', componentCode: 'TIPS', newAmount: 70, computedAtEdit: 50, computedAmount: 50, sourceLimit: 50 }), 'Approved')
+  assert.deepEqual([tip.effect, tip.limit, amountAbove(70, tip.limit), tip.done], ['TipAbove', 50, 20, true])
+  // a record's figure unknown (approved by an earlier build): a tip or an expense falls back to the computed figure, never to 0
+  const old = readEdit(edit({ sourceType: 'Tip', componentCode: 'TIPS', newAmount: 70, computedAtEdit: 50, computedAmount: 50, sourceLimit: null }), 'Approved')
+  assert.deepEqual([old.effect, old.limit, amountAbove(70, old.limit)], ['TipAbove', 50, 20])
+  assert.equal(effectLimit('Advance', null, 200), null)
+  // open and cancelled runs keep the present tense
+  assert.equal(readEdit(edit(), 'Review').done, false)
+  assert.equal(readEdit(edit(), 'Cancelled').done, false)
+  assert.equal(effectKey('TipAbove', false), 'payroll.edit.effect.TipAbove')
+})
+
+test('a save names the figure the page shows: an edit waiting for the regenerate, or a line removed, through its edit', () => {
+  assert.equal(seenAmount({ amount: 2000 }, null), 2000)
+  assert.equal(seenAmount({ amount: 2000 }, { newAmount: 2300, state: 'Waiting' }), 2300)   // somebody else's edit, not regenerated yet
+  assert.equal(seenAmount({ amount: 2300 }, { newAmount: 2300, state: 'Applied' }), 2300)
+  assert.equal(seenAmount({ amount: 2300 }, { newAmount: 2300, state: 'Changed' }), 2300)
+  assert.equal(seenAmount(null, { newAmount: 0, state: 'Applied' }), 0)                     // removed by an edit to 0
+  assert.equal(seenAmount(null, { newAmount: 25, state: 'NotApplied' }), 25)
+  assert.equal(seenAmount(null, null), 0)
 })
 
 test('0 keeps a 0.00 line for a salary, an adjustment or a settlement part only', () => {

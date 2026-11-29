@@ -16,8 +16,8 @@ import type {
 } from '../../types/payroll'
 import { dateTime } from '../workflow/workflowFormat'
 import {
-  amountAbove, basisKey, canAddComponent, defaultInStatutoryBase, editEffect, keepsZeroLine, readEdit,
-  STATUTORY_CODES,
+  amountAbove, basisKey, canAddComponent, defaultInStatutoryBase, editEffect, effectKey, effectLimit, keepsZeroLine, readEdit,
+  seenAmount, STATUTORY_CODES,
 } from './payrollEdits'
 
 export const money = (v: number | null | undefined) =>
@@ -44,13 +44,28 @@ export function showChangeResult(result: PayrollChangeResult, t: TFunction) {
     })
 }
 
-/** The words of an edit's effect, with the amount above its record for the owner's no-limit cases. */
-export function effectText(t: TFunction, effect: string, newAmount: number, sourceLimit: number | null | undefined, currency: string) {
-  return t(`payroll.edit.effect.${effect}`, {
+/** The words of an edit's effect, with the amount above its record for the owner's no-limit cases; in the past tense
+ *  once the run is approved (done). */
+export function effectText(t: TFunction, effect: string, newAmount: number, sourceLimit: number | null | undefined, currency: string, done = false) {
+  return t(effectKey(effect, done), {
     amount: money(amountAbove(newAmount, sourceLimit)),
     limit: money(sourceLimit ?? 0),
     currency,
   })
+}
+
+/**
+ * A name, a date or a reason put into a translated sentence, kept in its own direction (Unicode first-strong isolate):
+ * a Latin name next to an Arabic date, or an English reason in an Arabic sentence, no longer garbles the line.
+ */
+export function iso(text: string | null | undefined): string {
+  return `\u2068${text ?? '—'}\u2069`
+}
+
+/** The red note of the edit dialogs on the reader's own pay (the Owner and the Admin may change it: O1). */
+function OwnPayNote({ show }: { show?: boolean }) {
+  const { t } = useTranslation()
+  return show ? <div className="pr-red-note">{t('payroll.edit.ownPayNote')}</div> : null
 }
 
 /* ── the pay basis of a run, or of one person in it ──────────────────────────────────────────────── */
@@ -63,6 +78,8 @@ export function BasisModal(props: {
   person: { employeeId: number; name: string; own: PayBasis | null } | null
   runBasis: PayBasis
   onDone: (result: PayrollChangeResult) => void
+  /** The person is the reader (the Owner or the Admin on their own pay): the change is marked red for the Owner. */
+  ownPay?: boolean
 }) {
   const { t } = useTranslation()
   const phone = useIsPhone()
@@ -103,6 +120,7 @@ export function BasisModal(props: {
           </Stack>
         </Radio.Group>
         <div className="pr-muted">{t(effective === 'Full' ? 'payroll.basis.fullHint' : 'payroll.basis.attendanceHint')}</div>
+        <OwnPayNote show={props.ownPay && person != null} />
         <Textarea label={t('payroll.basis.reason')} value={reason} minRows={2} autosize maxLength={REASON_MAX} disabled={busy}
           onChange={(e) => { const v = e.currentTarget.value; setReason(v) }} />
         {error && <div className="wf-balance-warn">{error}</div>}
@@ -133,6 +151,8 @@ export function LineEditModal(props: {
   employeeId: number
   target: LineEditTarget
   onDone: (result: PayrollChangeResult) => void
+  /** The payslip pays the reader (the Owner or the Admin): the change is marked red for the Owner. */
+  ownPay?: boolean
 }) {
   const { t } = useTranslation()
   const phone = useIsPhone()
@@ -141,10 +161,11 @@ export function LineEditModal(props: {
   const sourceType = line?.sourceType ?? edit?.sourceType ?? 'Manual'
   const currency = line?.currencyCode ?? edit?.currencyCode ?? 'USD'
   const code = key?.componentCode ?? edit?.componentCode ?? null
-  const sourceLimit = key?.sourceLimit ?? edit?.sourceLimit ?? null
-  /* the figure the editor sees: a save names it, so a line regenerated meanwhile is refused, never overwritten */
-  const seen = line?.amount ?? edit?.newAmount ?? 0
   const computed = edit ? (edit.computedAmount ?? edit.computedAtEdit) : line?.amount ?? null
+  const sourceLimit = effectLimit(sourceType, key?.sourceLimit ?? edit?.sourceLimit ?? null, edit ? (edit.computedAtEdit ?? edit.computedAmount) : line?.amount)
+  /* the figure the editor sees: a save names it, so a line regenerated meanwhile - or edited by somebody else and
+     waiting for the regenerate - is refused, never overwritten */
+  const seen = seenAmount(line, edit)
   const [raw, setRaw] = useState(String(seen))
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -202,6 +223,8 @@ export function LineEditModal(props: {
         {edit?.state === 'Changed' && (
           <div className="pr-red-note">{t('payroll.edit.changed', { from: money(edit.computedAtEdit), to: money(edit.computedAmount) })}</div>
         )}
+        {edit?.state === 'Waiting' && <div className="pr-muted">{t('payroll.edit.waiting')}</div>}
+        <OwnPayNote show={props.ownPay} />
         <TextInput label={`${t('payroll.edit.newAmount')} (${currency})`} value={raw} inputMode="decimal" disabled={busy}
           error={raw.trim() !== '' && !amountOk ? t('payroll.edit.amountInvalid') : undefined}
           onChange={(e) => { const v = e.currentTarget.value; setRaw(v) }} />
@@ -253,6 +276,8 @@ export function AddLineModal(props: {
   /** The system codes already on the payslip (NSSF and tax are added only where none is). */
   codesOnPayslip: (string | null)[]
   onDone: (result: PayrollChangeResult) => void
+  /** The payslip pays the reader (the Owner or the Admin): the line is marked red for the Owner. */
+  ownPay?: boolean
 }) {
   const { t } = useTranslation()
   const phone = useIsPhone()
@@ -296,6 +321,7 @@ export function AddLineModal(props: {
   return (
     <Modal opened={props.opened} onClose={props.onClose} fullScreen={phone} centered size={540} title={t('payroll.edit.addTitle')}>
       <Stack gap="sm">
+        <OwnPayNote show={props.ownPay} />
         <Select label={t('payroll.edit.type')} searchable value={typeId} disabled={busy}
           data={types.map((x) => ({ value: String(x.componentTypeId), label: `${x.name} (${t(`payroll.edit.category.${x.category}`, { defaultValue: x.category })})` }))}
           onChange={(v) => { setTypeId(v); setInBase(null) }} />
@@ -372,20 +398,26 @@ export function PutBackModal(props: { opened: boolean; onClose: () => void; edit
 
 /* ── the list of everything changed by hand: the run page's card and the Approve dialog ──────────── */
 
-/** "<who>, <when>" and, when it was the person paid, the red words that say so. */
+/** "<who> · <when>" (each isolated: a Latin name beside an Arabic date keeps its order) and, when it was the person
+ *  paid, the red words that say so. */
 function ByLine({ who, at, byPersonPaid }: { who: string | null; at: string | null; byPersonPaid?: boolean }) {
   const { t } = useTranslation()
   return (
     <span className="pr-muted">
-      {who ?? '—'}, {dateTime(at)}
+      <bdi>{who ?? '—'}</bdi> · <bdi>{dateTime(at)}</bdi>
       {byPersonPaid && <> · <span className="pr-red-text">{t('payroll.changes.byPersonPaid')}</span></>}
     </span>
   )
 }
 
-export function EditRowView({ e, runOpen, link }: { e: LineEditRow; runOpen: boolean; link: boolean }) {
+/** A reason in its quotes, in its own direction (an English reason inside an Arabic page). */
+function Reason({ text }: { text: string | null | undefined }) {
+  return text ? <div className="pr-change-reason"><bdi>“{text}”</bdi></div> : null
+}
+
+export function EditRowView({ e, runStatus, link }: { e: LineEditRow; runStatus: string | null | undefined; link: boolean }) {
   const { t } = useTranslation()
-  const { effect, red, grey } = readEdit(e, runOpen)
+  const { effect, red, grey, done, limit } = readEdit(e, runStatus)
   const before = e.computedAtEdit ?? e.computedAmount
   const name = e.componentName ?? ''
   const head = e.isAdded
@@ -400,9 +432,9 @@ export function EditRowView({ e, runOpen, link }: { e: LineEditRow; runOpen: boo
         {' · '}{name}{e.label ? ` ("${e.label}")` : ''}{' · '}<span className="pr-change-amounts">{head}</span>
         {' '}<span className={`pr-state pr-state-${e.state}`}>{t(`payroll.changes.state.${e.state}`)}</span>
       </div>
-      <div>{effectText(t, effect, e.newAmount, runOpen ? e.sourceLimit : null, e.currencyCode)}</div>
+      <div>{effectText(t, effect, e.newAmount, limit, e.currencyCode, done)}</div>
       {e.state === 'Changed' && <div className="pr-red-text">{t('payroll.edit.changed', { from: money(e.computedAtEdit), to: money(e.computedAmount) })}</div>}
-      <div className="pr-change-reason">“{e.reason}”</div>
+      <Reason text={e.reason} />
       <ByLine who={e.editedByName} at={e.editedAtUtc} byPersonPaid={e.byPersonPaid} />
     </li>
   )
@@ -413,21 +445,23 @@ function logText(t: TFunction, g: EditLogRow): string {
     return t('payroll.changes.log.runBasis', { from: t(`payroll.basis.${basisKey(g.oldBasis)}`), to: t(`payroll.basis.${basisKey(g.newBasis)}`) })
   if (g.kind === 'EmpBasis')
     return g.newBasis == null
-      ? t('payroll.changes.log.empBasisCleared', { name: g.employeeName ?? '' })
-      : t('payroll.changes.log.empBasis', { name: g.employeeName ?? '', from: t(`payroll.basis.${basisKey(g.oldBasis)}`), to: t(`payroll.basis.${basisKey(g.newBasis)}`) })
+      ? t('payroll.changes.log.empBasisCleared', { name: iso(g.employeeName) })
+      : t('payroll.changes.log.empBasis', { name: iso(g.employeeName), from: t(`payroll.basis.${basisKey(g.oldBasis)}`), to: t(`payroll.basis.${basisKey(g.newBasis)}`) })
   return t(`payroll.changes.log.${g.action}`, {
-    name: g.employeeName ?? '', line: g.componentName ?? '', from: money(g.oldAmount), to: money(g.newAmount), currency: g.currencyCode ?? '',
+    name: iso(g.employeeName), line: iso(g.componentName), from: money(g.oldAmount), to: money(g.newAmount), currency: g.currencyCode ?? '',
   })
 }
 
 export function RunChangesList({ changes, link = true, history = false }: { changes: PayrollRunChanges; link?: boolean; history?: boolean }) {
   const { t } = useTranslation()
   const run = changes.run
-  const runOpen = run != null && (run.status === 'Draft' || run.status === 'Review')
   const nothing = !(run?.payBasis === 'Full') && changes.employees.length === 0 && changes.edits.length === 0
   return (
     <div className="pr-changes">
-      {run?.changedSinceGenerated && <div className="pr-red-note">{t('payroll.changes.waitingRegenerate')}</div>}
+      {/* a run never generated has nothing to be "out of date" with: it is simply generated next */}
+      {run?.changedSinceGenerated && (run.generatedAt
+        ? <div className="pr-red-note">{t('payroll.changes.waitingRegenerate')}</div>
+        : <div className="pr-muted">{t('payroll.changes.notGeneratedYet')}</div>)}
       {nothing ? (
         <div className="pr-muted">{t('payroll.changes.none')}</div>
       ) : (
@@ -436,8 +470,8 @@ export function RunChangesList({ changes, link = true, history = false }: { chan
             <li className={run.basisSetByIsPaid ? 'pr-change pr-change-red' : 'pr-change'}>
               <div className="pr-change-head"><b>{t('payroll.changes.runOnFull')}</b></div>
               <div>{t('payroll.basis.fullHint')}</div>
-              {run.basisReason && <div className="pr-change-reason">“{run.basisReason}”</div>}
-              <span className="pr-muted">{run.basisSetByName ?? '—'}, {dateTime(run.basisSetAtUtc)}</span>
+              <Reason text={run.basisReason} />
+              <ByLine who={run.basisSetByName} at={run.basisSetAtUtc} />
               {run.basisSetByIsPaid && <div className="pr-red-text">{t('payroll.basis.setByPaid', { name: run.basisSetByName ?? '' })}</div>}
             </li>
           )}
@@ -448,11 +482,11 @@ export function RunChangesList({ changes, link = true, history = false }: { chan
                 {' · '}{t('payroll.changes.personBasis', { basis: t(`payroll.basis.inline.${basisKey(p.basis)}`) })}
                 {p.isExempt && <> <span className="pr-state pr-state-Exempt">{t('payroll.changes.state.Exempt')}</span></>}
               </div>
-              {p.reason && <div className="pr-change-reason">“{p.reason}”</div>}
+              <Reason text={p.reason} />
               <ByLine who={p.setByName} at={p.setAtUtc} byPersonPaid={p.byPersonPaid} />
             </li>
           ))}
-          {changes.edits.map((e) => <EditRowView key={e.lineEditId} e={e} runOpen={runOpen} link={link} />)}
+          {changes.edits.map((e) => <EditRowView key={e.lineEditId} e={e} runStatus={run?.status} link={link} />)}
         </ul>
       )}
       {history && changes.log.length > 0 && (
@@ -461,7 +495,7 @@ export function RunChangesList({ changes, link = true, history = false }: { chan
           <ul>
             {changes.log.map((g) => (
               <li key={g.editLogId} className={g.byPersonPaid ? 'pr-red-text' : undefined}>
-                <span className="pr-muted">{dateTime(g.actedAtUtc)} · {g.actedByName ?? '—'}</span> — {logText(t, g)} — “{g.reason}”
+                <span className="pr-muted"><bdi>{dateTime(g.actedAtUtc)}</bdi> · <bdi>{g.actedByName ?? '—'}</bdi></span> — {logText(t, g)} — <bdi>“{g.reason}”</bdi>
               </li>
             ))}
           </ul>

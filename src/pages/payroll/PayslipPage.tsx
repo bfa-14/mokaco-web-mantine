@@ -17,7 +17,7 @@ import type {
 import { dateTime } from '../workflow/workflowFormat'
 import { basisKey, canEditLines, canSetBasis, ownChangeBlocked, payslipBasisNote, readEdit } from './payrollEdits'
 import type { LineEditTarget } from './payrollChangeUi'
-import { AddLineModal, BasisModal, effectText, LineEditModal, money, PutBackModal, showChangeResult } from './payrollChangeUi'
+import { AddLineModal, BasisModal, effectText, iso, LineEditModal, money, PutBackModal, showChangeResult } from './payrollChangeUi'
 import { isShortDaysLine, listDiffersFromLine } from './payslipShortDays'
 import { formatDayLabel, formatMinutes, formatTime, statusText } from '../attendance/attendanceFormat'
 import { fmtLocalDate } from '../hr/hrFormat'
@@ -40,8 +40,9 @@ const CATEGORY_TITLES: Record<PayslipLine['category'], string> = {
  *  them, so they get the same words without a link that would end on No access. */
 function sourceBadge(l: PayslipLine, period: string, canLink: boolean, addedWord: string) {
   switch (l.sourceType) {
-    // script 128: a line HR added by hand - not linked to any record
-    case 'Manual': return <span className="pr-src">{addedWord}</span>
+    // script 128: a line HR added by hand - "Added" for payroll readers only; the employee reads final figures, never
+    // an edit mark (O5)
+    case 'Manual': return canLink ? <span className="pr-src">{addedWord}</span> : null
     case 'Advance':
       return canLink
         ? <Link className="pr-src" to="/payroll/advances">advance #{l.sourceId}</Link>
@@ -255,17 +256,18 @@ export default function PayslipPage() {
     } catch (e) { setError(getErrorMessage(e)) } finally { setBusy(false) }
   }
 
-  /** The sub-row under an edited line (no-print): computed -> new, who, when, why, and its state. */
+  /** The sub-row under an edited line (no-print): computed -> new, who, when, why, and its state. Names, dates and reasons
+   *  are isolated: a Latin name next to an Arabic date, or an English reason, keeps its order in Arabic. */
   const editSubRow = (e: LineEditRow, l: PayslipLine | null) => {
-    const { effect, red } = readEdit(e, runOpen)
+    const { effect, red, done, limit } = readEdit(e, info?.status)
     return (
       <tr className={red ? 'pr-edit-row pr-edit-row-red no-print' : 'pr-edit-row no-print'}>
         <td colSpan={cols}>
           {e.isAdded
-            ? <>{t('payroll.edit.addedBy', { by: e.editedByName ?? '—', at: dateTime(e.editedAtUtc), reason: e.reason })}</>
-            : <>{t('payroll.edit.subRow', { from: money(e.computedAtEdit ?? e.computedAmount), to: money(e.newAmount), by: e.editedByName ?? '—', at: dateTime(e.editedAtUtc), reason: e.reason })}</>}
+            ? <>{t('payroll.edit.addedBy', { by: iso(e.editedByName), at: iso(dateTime(e.editedAtUtc)), reason: iso(`“${e.reason}”`) })}</>
+            : <>{t('payroll.edit.subRow', { from: money(e.computedAtEdit ?? e.computedAmount), to: money(e.newAmount), by: iso(e.editedByName), at: iso(dateTime(e.editedAtUtc)), reason: iso(`“${e.reason}”`) })}</>}
           {e.byPersonPaid && <> · <span className="pr-red-text">{t('payroll.changes.byPersonPaid')}</span></>}
-          <div className="pr-muted">{effectText(t, effect, e.newAmount, runOpen ? e.sourceLimit : null, e.currencyCode)}</div>
+          <div className="pr-muted">{effectText(t, effect, e.newAmount, limit, e.currencyCode, done)}</div>
           {e.state === 'Waiting' && <div className="pr-red-text">{t('payroll.edit.waiting')}</div>}
           {e.state === 'Changed' && (
             <div className="pr-red-text">
@@ -313,9 +315,10 @@ export default function PayslipPage() {
       {info && info.runType === 'Primary' && (info.effectiveBasis === 'Full' || info.ownBasis != null) && (
         <div className={info.ownBasisByPersonPaid ? 'pr-basis-chip pr-basis-chip-red no-print' : 'pr-basis-chip no-print'}>
           <b>{info.effectiveBasis === 'Full' ? t('payroll.basis.chipFull') : t('payroll.basis.chipOwnAttendance')}</b>
-          {info.ownBasis != null && <> · {t('payroll.basis.own')}</>}
-          {info.reason && <> · “{info.reason}”</>}
-          <span className="pr-muted"> · {info.setByName ?? '—'}, {dateTime(info.setAtUtc)}</span>
+          {/* "(set for this person)" is already in the attendance chip's words */}
+          {info.ownBasis != null && info.effectiveBasis === 'Full' && <> · {t('payroll.basis.own')}</>}
+          {info.reason && <> · <bdi>“{info.reason}”</bdi></>}
+          <span className="pr-muted"> · <bdi>{info.setByName ?? '—'}</bdi> · <bdi>{dateTime(info.setAtUtc)}</bdi></span>
           {info.ownBasisByPersonPaid && <> · <span className="pr-red-text">{t('payroll.changes.byPersonPaid')}</span></>}
           {mayBasis && <>{' '}<Button size="compact-sm" variant="subtle" onClick={() => setBasisOpen(true)}>{t('payroll.basis.change')}</Button></>}
           {info.effectiveBasis === 'Full' && <div className="pr-muted">{t('payroll.basis.frozenNote')}</div>}
@@ -454,7 +457,7 @@ export default function PayslipPage() {
               <div key={e.lineEditId} className={e.state === 'Exempt' ? 'pr-change pr-change-grey' : 'pr-change pr-change-red'}>
                 <b>{e.componentName}</b>{e.label ? ` ("${e.label}")` : ''} · {money(e.newAmount)} {e.currencyCode} ·{' '}
                 {t(e.state === 'Waiting' ? 'payroll.edit.waiting' : e.state === 'Exempt' ? 'payroll.changes.state.Exempt' : 'payroll.edit.notApplied')}
-                <div className="pr-change-reason">“{e.reason}”</div>
+                <div className="pr-change-reason"><bdi>“{e.reason}”</bdi></div>
                 {mayEdit && (
                   <Button size="compact-xs" variant="light" mt={4} onClick={() => setPutBack(e)}>
                     {e.isAdded ? t('payroll.edit.remove') : t('payroll.edit.revert')}
@@ -536,16 +539,17 @@ export default function PayslipPage() {
       {/* script 128: the dialogs, each mounted only while open so it starts afresh */}
       {editTarget && (
         <LineEditModal opened onClose={() => setEditTarget(null)} runId={p.payrollRunId} employeeId={p.employeeId}
-          target={editTarget} onDone={onDone} />
+          target={editTarget} onDone={onDone} ownPay={Boolean(info?.isViewerOwn)} />
       )}
       {putBack && <PutBackModal opened onClose={() => setPutBack(null)} edit={putBack} onDone={onDone} />}
       {addOpen && info && (
         <AddLineModal opened onClose={() => setAddOpen(false)} runId={p.payrollRunId} employeeId={p.employeeId} runType={info.runType}
-          componentTypes={componentTypes} codesOnPayslip={codesOnPayslip} onDone={onDone} />
+          componentTypes={componentTypes} codesOnPayslip={codesOnPayslip} onDone={onDone} ownPay={info.isViewerOwn} />
       )}
       {basisOpen && info && (
         <BasisModal opened onClose={() => setBasisOpen(false)} runId={p.payrollRunId}
-          person={{ employeeId: p.employeeId, name: p.employeeName, own: info.ownBasis }} runBasis={info.runBasis} onDone={onDone} />
+          person={{ employeeId: p.employeeId, name: p.employeeName, own: info.ownBasis }} runBasis={info.runBasis} onDone={onDone}
+          ownPay={info.isViewerOwn} />
       )}
     </div>
   )

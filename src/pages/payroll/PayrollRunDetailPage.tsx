@@ -75,7 +75,7 @@ export default function PayrollRunDetailPage() {
      the list it showed - with the generation it describes, which is what the approval sends back. The page's
      `detail` is re-read on every live update; the dialog's copy is not, so the Owner approves what was shown. */
   const [changes, setChanges] = useState<PayrollRunChanges | null>(null)
-  const [basisFor, setBasisFor] = useState<{ person: { employeeId: number; name: string; own: PayBasis | null } | null } | null>(null)
+  const [basisFor, setBasisFor] = useState<{ person: { employeeId: number; name: string; own: PayBasis | null } | null; ownPay?: boolean } | null>(null)
   const [snap, setSnap] = useState<{ generatedAt: string | null; changes: PayrollRunChanges | null } | undefined>(undefined)
   const [snapError, setSnapError] = useState<string | null>(null)
   const [ticked, setTicked] = useState(false)
@@ -144,6 +144,8 @@ export default function PayrollRunDetailPage() {
     () => (warningsOnly ? slips.filter((s) => s.notes && s.notes.trim() !== '') : slips),
     [slips, warningsOnly],
   )
+  /** The payslips that carry a warning (a negative net, no basic salary...), named in the Approve dialog. */
+  const warned = useMemo(() => slips.filter((s) => s.notes && s.notes.trim() !== ''), [slips])
 
   /* ── WHAT CHANGED SINCE THE RUN WAS GENERATED (QA3 PAY-5 / REL-3) ───────────────────────────
    *
@@ -224,7 +226,7 @@ export default function PayrollRunDetailPage() {
           )
           return mayBasis && !ownChangeBlocked(r.isViewerOwn, viewerFull) ? (
             <button type="button" className="pr-link-button pr-cell-button" aria-label={tr('payroll.basis.change')}
-              onClick={(e) => { e.stopPropagation(); setBasisFor({ person: { employeeId: r.employeeId, name: r.employeeName, own: r.basisIsOwn ? basisKey(r.payBasis) : null } }) }}>
+              onClick={(e) => { e.stopPropagation(); setBasisFor({ person: { employeeId: r.employeeId, name: r.employeeName, own: r.basisIsOwn ? basisKey(r.payBasis) : null }, ownPay: Boolean(r.isViewerOwn) }) }}>
               {badge}
             </button>
           ) : badge
@@ -561,6 +563,8 @@ export default function PayrollRunDetailPage() {
             size="xs"
           />
         </Group>
+        {/* SCRIPT 128: what the dot after a pay basis means - said on the page, a phone has no hover */}
+        {slips.some((s) => s.basisIsOwn) && <div className="pr-muted pr-grid-legend">{tr('payroll.basis.dotLegend')}</div>}
 
         <div className="table-scroll">
           <Table highlightOnHover withColumnBorders={false} verticalSpacing="xs" fz="sm">
@@ -670,6 +674,15 @@ export default function PayrollRunDetailPage() {
           </div>
         )}
         {approval === 'Blocked' && <div className="pr-red-note">{tr('payroll.approve.notReady')}</div>}
+        {/* SCRIPT 128: a hand edit can leave a payslip with a negative net or another warning - named before the lock */}
+        {warned.length > 0 && (
+          <div className="pr-red-note">
+            <b>{tr('payroll.approve.warnings', { count: warned.length })}</b>
+            <ul className="pr-approve-warnings">
+              {warned.map((s) => <li key={s.payslipId}><bdi>{s.employeeName}</bdi>: <bdi>{s.notes}</bdi></li>)}
+            </ul>
+          </div>
+        )}
         {early && (
           <div className="wf-balance-warn">
             <b>{tr('payroll.run.earlyTitle')}</b>
@@ -735,6 +748,7 @@ export default function PayrollRunDetailPage() {
           runId={runId}
           person={basisFor.person}
           runBasis={runBasis}
+          ownPay={basisFor.ownPay}
           onDone={(result) => { showChangeResult(result, tr); refresh() }}
         />
       )}

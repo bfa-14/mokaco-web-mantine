@@ -9,13 +9,16 @@
  *     Every change made by the person a payslip pays is marked in red for the Owner.
  *   - No upper limit (the owner's rule): a tip above what was distributed, an expense above what was approved, an
  *     instalment above what is still owed are paid as edited — and said so, in red, before saving and at Approve.
+ *     Once the run is approved the sentences are in the past tense, against the record's figure approval kept.
+ *   - While an edit waits for the run to be regenerated, its line still reads the old figure: the page shows the
+ *     edit's figure, and a save names that one (a second editor never silently replaces the first).
  *   - The Approve dialog keeps the generation its list showed and sends it back; it refuses to go on while the run
  *     was regenerated since, while a change waits for a regenerate, or while an edit must be confirmed.
  *
  * No imports but types, and nothing that reads the browser: `npm test` runs this with Node alone.
  */
 import type {
-  LineEditRow, PayBasis, PayrollComponentType, PayrollRunChanges, PayrollRunStatus, PayrollRunType,
+  LineEditRow, PayBasis, PayrollComponentType, PayrollRunChanges, PayrollRunStatus, PayrollRunType, PayslipLine,
 } from '../../types/payroll'
 
 /** The run is open to changes made by hand. */
@@ -129,7 +132,7 @@ export function summarizeChanges(changes: PayrollRunChanges | null | undefined):
  * owner's no-upper-limit rule: the figure is paid as edited, and the sentence says how far above the record it goes.
  */
 export type EditEffect =
-  | 'SameMonth' | 'Pinned' | 'BasicZero'
+  | 'SameMonth' | 'Pinned' | 'BasicZero' | 'BasicChanged'
   | 'TipLower' | 'TipAbove'
   | 'ExpenseClosed' | 'ExpenseAbove' | 'ExpenseNextRun'
   | 'AdvanceReduced' | 'AdvanceAbove' | 'AdvanceSkipped'
@@ -155,7 +158,9 @@ export function editEffect(f: EditFacts): EditEffect {
   const limit = f.sourceLimit ?? computed
   switch (f.sourceType) {
     case 'Salary':
-      return f.componentCode === 'BASIC' && f.newAmount === 0 ? 'BasicZero' : 'SameMonth'
+      // the basic: NSSF and tax follow it, the day rate of the deductions does not (it comes from the salary on file)
+      if (f.componentCode === 'BASIC') return f.newAmount === 0 ? 'BasicZero' : 'BasicChanged'
+      return 'SameMonth'
     case 'Tip':
       if (f.newAmount > limit) return 'TipAbove'
       return f.newAmount < computed ? 'TipLower' : 'SameMonth'
@@ -195,22 +200,54 @@ export function amountAbove(newAmount: number, sourceLimit: number | null | unde
   return Math.max(0, Math.round((newAmount - sourceLimit) * 100) / 100)
 }
 
-/** An edit as the Owner reads it: its effect, and whether the row is red (grey rows - exempt - never are). */
-export function readEdit(e: LineEditRow, runOpen = true): { effect: EditEffect; red: boolean; grey: boolean } {
-  /* Approved runs: the record's figure is read after the approval settled it, so the "above" checks would
-     compare against what is left now - they are only meaningful while the run is open. */
+/**
+ * The record's figure a sentence names: the server's (tips distributed, the claim as approved, still owed on the
+ * advance - as it stood at approval once the run is approved), else, for a tip or an expense, the computed figure,
+ * which is the record's own (the rule editEffect applies).
+ */
+export function effectLimit(sourceType: string, sourceLimit: number | null | undefined, computed: number | null | undefined): number | null {
+  if (sourceLimit != null) return sourceLimit
+  return sourceType === 'Tip' || sourceType === 'Expense' ? (computed ?? null) : null
+}
+
+/** The i18n key of an effect's sentence: in the past tense once the run is approved (payroll.edit.effectDone.*). */
+export function effectKey(effect: EditEffect | string, done: boolean): string {
+  return `payroll.edit.${done ? 'effectDone' : 'effect'}.${effect}`
+}
+
+/**
+ * An edit as the Owner reads it: its effect, the record's figure its sentence names, whether the sentence is in the
+ * past tense (the run is approved: the server sends the record's figure approval kept, never the advance repaid since),
+ * and whether the row is red (grey rows - exempt - never are).
+ */
+export function readEdit(e: LineEditRow, runStatus: PayrollRunStatus | string | null | undefined = 'Draft'):
+  { effect: EditEffect; red: boolean; grey: boolean; done: boolean; limit: number | null } {
+  const computed = e.computedAtEdit ?? e.computedAmount
   const effect = editEffect({
     sourceType: e.sourceType,
     componentCode: e.componentCode,
-    computed: e.computedAtEdit ?? e.computedAmount,
+    computed,
     newAmount: e.newAmount,
     isAdded: e.isAdded,
-    sourceLimit: runOpen ? e.sourceLimit : null,
+    sourceLimit: e.sourceLimit,
   })
-  if (e.state === 'Exempt') return { effect, red: false, grey: true }
+  const done = runStatus === 'Approved'
+  const limit = effectLimit(e.sourceType, e.sourceLimit, computed)
+  if (e.state === 'Exempt') return { effect, red: false, grey: true, done, limit }
   const red = e.state === 'Waiting' || e.state === 'NotApplied' || e.state === 'Changed' || e.byPersonPaid
     || RED_EFFECTS.includes(effect)
-  return { effect, red, grey: false }
+  return { effect, red, grey: false, done, limit }
+}
+
+/**
+ * The figure a save names as seen (the server refuses any other): the edit's own while it waits for the run to be
+ * regenerated (the line still reads the old figure, the page shows the edit's) or when no line carries it (removed
+ * by an edit to 0, not applied); the line's figure otherwise.
+ */
+export function seenAmount(line: Pick<PayslipLine, 'amount'> | null | undefined,
+  edit: Pick<LineEditRow, 'newAmount' | 'state'> | null | undefined): number {
+  if (edit && (edit.state === 'Waiting' || line == null)) return edit.newAmount
+  return line?.amount ?? edit?.newAmount ?? 0
 }
 
 /** An edit to 0 keeps a 0.00 line for these (their record is settled at approval as paid at 0); others go. */
@@ -254,8 +291,9 @@ export function basisKey(basis: PayBasis | string | null | undefined): 'Attendan
 }
 
 /**
- * The neutral sentence the payslip prints (everyone sees it, it prints, never a reason): on full salary, or paid by
- * attendance while the run is on full salary. Null otherwise - and always for a supplemental (no basis).
+ * The neutral sentence the payslip prints (everyone sees it, it prints, never a reason, and it names no deduction - the
+ * lines say which there are, edited or not): on full salary, or paid by attendance while the run is on full salary.
+ * Null otherwise - and always for a supplemental (no basis).
  */
 export function payslipBasisNote(payBasis: PayBasis | null | undefined, runBasis: PayBasis | null | undefined): 'payslipNote' | 'payslipNoteAttendance' | null {
   if (payBasis === 'Full') return 'payslipNote'

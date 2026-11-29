@@ -147,6 +147,8 @@
 .pr-actions-wrap { flex-wrap:wrap; }
 .pr-form-row { display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap; }
 .pr-form-row > :first-child { flex:1 1 160px; }
+.pr-approve-warnings { margin:4px 0 0; padding-inline-start:18px; max-height:20vh; overflow-y:auto; overflow-wrap:anywhere; }
+.pr-grid-legend { padding:0 12px 6px; font-size:12px; }
 
 /* phone width: the document and the lists stay within the screen; buttons are big enough to tap */
 @media (max-width: 600px) {
