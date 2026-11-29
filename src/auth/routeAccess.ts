@@ -73,6 +73,10 @@ export const PERMISSION = {
   PAYROLL_VIEW: 'PAYROLL_VIEW',
   PAYROLL_RUN: 'PAYROLL_RUN',
   PAYROLL_APPROVE: 'PAYROLL_APPROVE',
+  /* Script 128: the run's pay basis (attendance or full salary, and each person's), and payslip lines edited by
+     hand before the Owner approves. HR; the Owner and the Admin hold every code. They gate buttons, not routes. */
+  PAYROLL_BASIS_SET: 'PAYROLL_BASIS_SET',
+  PAYROLL_LINE_EDIT: 'PAYROLL_LINE_EDIT',
   /** The reports are their own read trust now — they were riding on ATTENDANCE_VIEW. */
   REPORT_VIEW: 'REPORT_VIEW',
   REQUEST_VIEW_ALL: 'REQUEST_VIEW_ALL',

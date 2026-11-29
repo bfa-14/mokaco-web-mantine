@@ -1,5 +1,6 @@
 /* src/pages/payroll/PayrollRunsPage.tsx */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
 import type { ColumnFiltersState, SortingState } from '@tanstack/react-table'
@@ -20,7 +21,7 @@ import { payrollRunsService } from '../../services/payrollService'
 import { exitPermissionsService } from '../../services/workflowService'
 import { dateTime } from '../workflow/workflowFormat'
 import { leaveTypesService } from '../../services/hrService'
-import type { AttendanceReadiness, PayrollRunListItem, PayrollRunType } from '../../types/payroll'
+import type { AttendanceReadiness, PayBasis, PayrollRunListItem, PayrollRunType } from '../../types/payroll'
 import type { LeaveType } from '../../types/hr'
 import './payroll.css'
 
@@ -91,7 +92,11 @@ export default function PayrollRunsPage() {
      anybody who needed to read a month's figures was also trusted to start payroll for it. The list
      below stays fully readable without the write trust — only the acts disappear. */
   const { hasPermission } = useAuth()
+  const { t } = useTranslation()
   const canRun = hasPermission(PERMISSION.PAYROLL_RUN)
+  /* SCRIPT 128: a primary run created on FULL SALARY needs PAYROLL_BASIS_SET (the server checks it again) and a
+     reason the Owner reads; attendance that is not ready does not stop it. */
+  const canBasis = hasPermission(PERMISSION.PAYROLL_BASIS_SET)
   /* Posting converted exit-permission time as leave is POST /api/exit-permissions/post-leave, which is
      ATTENDANCE_MANAGE — not a payroll code (QA3 WEB-14). Offered on the code that endpoint checks, so the
      button appears exactly where pressing it works. */
@@ -102,6 +107,8 @@ export default function PayrollRunsPage() {
   const [period, setPeriod] = useState<string>(currentPeriod())
   const [runType, setRunType] = useState<PayrollRunType>('Primary')
   const [notes, setNotes] = useState('')
+  const [payBasis, setPayBasis] = useState<PayBasis>('Attendance')
+  const [basisReason, setBasisReason] = useState('')
   const [readiness, setReadiness] = useState<{ key: string; data: AttendanceReadiness } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -222,10 +229,12 @@ export default function PayrollRunsPage() {
     setSaving(true)
     setError(null)
     try {
+      const full = runType === 'Primary' && payBasis === 'Full'
       const r = await payrollRunsService.create({
         periodYearMonth: period,
         notes: notes.trim() || null,
         runType,
+        ...(full ? { payBasis: 'Full' as const, basisReason: basisReason.trim() } : {}),
       })
       navigate(`/payroll/runs/${r.payrollRunId}`)
     } catch (e) {
@@ -237,7 +246,7 @@ export default function PayrollRunsPage() {
     } finally {
       setSaving(false)
     }
-  }, [period, notes, runType, navigate])
+  }, [period, notes, runType, payBasis, basisReason, navigate])
 
   const statusCell = useCallback((s: string) => {
     const cls =
@@ -432,6 +441,25 @@ export default function PayrollRunsPage() {
               </Group>
             </Radio.Group>
           </div>
+          {/* SCRIPT 128: the pay basis of a primary run - by attendance (as always) or full salary, with a reason */}
+          {runType === 'Primary' && canBasis && (
+            <div className="form-field">
+              <label className="form-label">{t('payroll.basis.title')}</label>
+              <Radio.Group value={payBasis} onChange={(v) => setPayBasis(v === 'Full' ? 'Full' : 'Attendance')}>
+                <Group gap="lg">
+                  <Radio value="Attendance" label={t('payroll.basis.Attendance')} disabled={saving} />
+                  <Radio value="Full" label={t('payroll.basis.Full')} disabled={saving} />
+                </Group>
+              </Radio.Group>
+              <div className="pr-muted" style={{ marginTop: 4 }}>
+                {t(payBasis === 'Full' ? 'payroll.basis.fullHint' : 'payroll.basis.attendanceHint')}
+              </div>
+              {payBasis === 'Full' && (
+                <Textarea mt={6} label={t('payroll.basis.reason')} value={basisReason} minRows={2} autosize maxLength={400} disabled={saving}
+                  onChange={(e) => { const v = e.currentTarget.value; setBasisReason(v) }} />
+              )}
+            </div>
+          )}
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label">Period</label>
@@ -515,6 +543,9 @@ export default function PayrollRunsPage() {
                   <> The counts cover the days up to today; later days are paid as scheduled.</>
                 )}
               </div>
+              {/* SCRIPT 128: on full salary attendance does not stop the run; by attendance, the way round it */}
+              {canBasis && payBasis === 'Full' && <div className="pr-muted">{t('payroll.basis.fullNoBlock')}</div>}
+              {canBasis && payBasis === 'Attendance' && !ready.isReady && <div className="pr-muted">{t('payroll.basis.createWorkaround')}</div>}
             </div>
           )}
 
@@ -523,7 +554,9 @@ export default function PayrollRunsPage() {
               and let through to the procedure, which owns its three refusals — a client-side
               pre-check would be a fourth opinion about rules it cannot see. */}
           <Button
-            disabled={saving || (runType === 'Primary' && (!ready || !ready.isReady))}
+            disabled={saving || (runType === 'Primary' && (payBasis === 'Full' && canBasis
+              ? basisReason.trim() === ''
+              : !ready || !ready.isReady))}
             onClick={() => void create()}
           >
             {saving ? 'Creating…' : `Create ${runType === 'Supplemental' ? 'supplemental' : 'run'} for ${period}`}

@@ -76,14 +76,22 @@ export function earlyLockCutoff(generatedUpTo: string | null | undefined, now: D
  * The approve call's body. The flag is true only when the lock IS early and the Owner confirmed it — a
  * confirmation left ticked from an earlier visit never turns an ordinary lock into an early one.
  */
-export function approveBody(early: boolean, earlyLockConfirmed: boolean): { allowEarlyLock: boolean } {
-  return { allowEarlyLock: early && earlyLockConfirmed }
+export function approveBody(
+  early: boolean,
+  earlyLockConfirmed: boolean,
+  snapshotGeneratedAt?: string | null,
+): { allowEarlyLock: boolean; expectedGeneratedAt?: string | null } {
+  const body: { allowEarlyLock: boolean; expectedGeneratedAt?: string | null } = { allowEarlyLock: early && earlyLockConfirmed }
+  /* Script 128: the generation the Owner's list of changes showed - the dialog's own copy, never the page header's
+     (live updates refresh that while the dialog is open). Sent as the very string the server gave. */
+  if (snapshotGeneratedAt) body.expectedGeneratedAt = snapshotGeneratedAt
+  return body
 }
 
 /** The sources in the order the banner names them; translation keys are payroll.run.source.<Source>. */
 export const STALE_SOURCE_ORDER: readonly PayrollRunStaleSource[] = [
   'Missing', 'NotInRun', 'Employee', 'Salary', 'Attendance', 'Roster', 'Leave', 'Overtime', 'Tips',
-  'Expenses', 'Adjustments', 'Advances', 'Separation', 'Payout', 'Settings',
+  'Expenses', 'Adjustments', 'Advances', 'Separation', 'Payout', 'Basis', 'LineEdits', 'Settings',
 ]
 
 export interface StalePerson {
