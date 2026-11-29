@@ -105,6 +105,69 @@
   font-weight: 600;
 }
 
+/* ── script 128: the pay basis and the changes made by hand ──
+   Red marks what the Owner must look at (a change waiting, not applied, to confirm, made by the person paid, or one
+   that gives money away / pays beyond its record); grey a change of somebody set to "No salary, attendance or roster".
+   Every mark is no-print: the employee's payslip shows the final figures only. */
+.pr-chip-full { background:#e6eefb; color:#1d3f7a; }
+.pr-basis-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:4px; }
+.pr-basis-chip { background:#f4f7fd; border:1px solid #d6e0f3; border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
+.pr-basis-chip-red { border-color:#e6b4ab; background:#fdf3f0; }
+.pr-basis-note { background:#f4f7fd; border-radius:6px; padding:6px 10px; margin-bottom:12px; font-size:13px; }
+.pr-red-text { color:#a33; font-weight:600; }
+.pr-red-note { background:#fdf3f0; border:1px solid #f0d5cc; color:#8a2a1f; border-radius:8px; padding:8px 12px; margin:8px 0; font-size:13px; }
+.pr-count { display:inline-block; min-width:24px; padding:1px 8px; border-radius:10px; background:#E3E2DC; text-align:center; font-size:12px; }
+.pr-count-amber { background:#f7ecd4; color:#7a5a12; }
+.pr-count-red { background:#f6d6d0; color:#8a2a1f; }
+.pr-cell-button { text-decoration:none; }
+.pr-changes { font-size:13px; }
+.pr-change-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.pr-change { border:1px solid #E3E2DC; border-radius:8px; padding:8px 10px; background:#fff; overflow-wrap:anywhere; }
+.pr-change-red { border-color:#e6b4ab; background:#fdf6f4; }
+.pr-change-grey { color:#888; background:#f6f6f4; }
+.pr-change-head { margin-bottom:2px; }
+.pr-change-amounts { white-space:nowrap; }
+.pr-change-reason { font-style:italic; margin:2px 0; }
+.pr-state { display:inline-block; padding:0 8px; border-radius:10px; font-size:11px; background:#eef6ee; color:#1e5c1e; }
+.pr-state-Waiting, .pr-state-NotApplied, .pr-state-Changed { background:#f6d6d0; color:#8a2a1f; }
+.pr-state-Exempt { background:#eee; color:#777; }
+.pr-history { margin-top:10px; }
+.pr-history summary { cursor:pointer; font-weight:600; min-height:32px; display:flex; align-items:center; }
+.pr-history ul { margin:6px 0 0; padding-inline-start:18px; }
+.pr-history li { margin-bottom:4px; overflow-wrap:anywhere; }
+.pr-approve-changes { border-top:1px solid #eee; padding-top:8px; margin-top:4px; }
+.pr-approve-scroll { max-height:40vh; overflow-y:auto; overflow-x:hidden; }
+.pr-edited-badge { display:inline-block; padding:0 6px; border-radius:8px; font-size:11px; background:#f7ecd4; color:#7a5a12; }
+.pr-line-edited td { background:#fffbf2; }
+.pr-edit-row td { font-size:12px; color:#555; background:#fffbf2; padding-top:0; }
+.pr-edit-row-red td { background:#fdf3f0; }
+.pr-line-removed td { color:#999; }
+.pr-lineless { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; font-size:13px; }
+.pr-lines-scroll { overflow-x:auto; }
+.pr-actions-wrap { flex-wrap:wrap; }
+.pr-form-row { display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap; }
+.pr-form-row > :first-child { flex:1 1 160px; }
+.pr-approve-warnings { margin:4px 0 0; padding-inline-start:18px; max-height:20vh; overflow-y:auto; overflow-wrap:anywhere; }
+.pr-grid-legend { padding:0 12px 6px; font-size:12px; }
+
+/* phone width: the document and the lists stay within the screen; buttons are big enough to tap */
+@media (max-width: 600px) {
+  .pr-doc { padding:14px; }
+  .pr-doc-head { flex-direction:column; gap:6px; }
+  .pr-doc-period { text-align:start; }
+  .pr-sign-row { flex-direction:column; gap:16px; }
+  .pr-touch { min-height:44px; }
+  .pr-actions { flex-wrap:wrap; }
+  .pr-change-amounts { white-space:normal; }
+  /* the lines: Qty, Rate and Source make way for the amount, the currency and the pencil (the notes say the days and
+     hours; print is never this narrow) */
+  .pr-lines { font-size:13px; }
+  .pr-lines > thead > tr > th, .pr-lines > tbody > tr > td { padding:4px 5px; }
+  .pr-lines:not(.pr-shortdays) > thead > tr > th:nth-child(3), .pr-lines:not(.pr-shortdays) > tbody > tr > td:nth-child(3),
+  .pr-lines:not(.pr-shortdays) > thead > tr > th:nth-child(4), .pr-lines:not(.pr-shortdays) > tbody > tr > td:nth-child(4),
+  .pr-lines:not(.pr-shortdays) > thead > tr > th:nth-child(7), .pr-lines:not(.pr-shortdays) > tbody > tr > td:nth-child(7) { display:none; }
+}
+
 /* The SIS card (API script 127): the run's posting to the SIS expenses. */
 .sis-state {
   display: flex;

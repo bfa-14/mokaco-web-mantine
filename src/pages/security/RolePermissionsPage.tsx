@@ -244,7 +244,8 @@ export default function RolePermissionsPage() {
                           toggleModule(modulePermissions, e.currentTarget.checked)
                         }
                       />
-                      <span className="perm-module-title">{module}</span>
+                      {/* the module's name as the database groups it, in the reader's language where we have its words */}
+                      <span className="perm-module-title">{t(`security.modules.${module}`, { defaultValue: module })}</span>
                       <span className="perm-module-count">
                         {checkedCount}/{modulePermissions.length}
                       </span>

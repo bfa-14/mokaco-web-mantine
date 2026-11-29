@@ -50,6 +50,8 @@ export interface PayrollRunListItem {
   payslipCount: number
   /** The "≈" comparable, at this run's frozen rates. Null while the run has no payslips. */
   totalNetPrimary: number | null
+  /** Script 128: 'Full' for a run paid on full salary (the list's mark); absent or null otherwise. */
+  payBasis?: PayBasis | null
 }
 
 /** The whole run page — GET /api/payroll/runs/{id}, four result sets in one call. */
@@ -133,6 +135,12 @@ export interface PayrollRunEvent {
  */
 export interface PayrollRunApproveRequest {
   allowEarlyLock: boolean
+  /**
+   * Script 128: the generatedAt of the list of changes the Owner was shown (GET runs/{id}/changes), sent back
+   * EXACTLY as received - a string, never through Date, which would cut it to milliseconds. The server refuses a
+   * run regenerated since. Never the page header's value: live updates refresh that while the dialog is open.
+   */
+  expectedGeneratedAt?: string | null
 }
 
 /**
@@ -144,6 +152,8 @@ export interface PayrollRunApproveRequest {
 export type PayrollRunStaleSource =
   | 'Employee' | 'Salary' | 'Attendance' | 'Roster' | 'Leave' | 'Overtime' | 'Tips' | 'Expenses'
   | 'Adjustments' | 'Advances' | 'Separation' | 'Payout' | 'Missing' | 'NotInRun' | 'Settings'
+  /** Script 128: the person's pay basis (set to full salary, or a basis of their own) and HR's line edits. */
+  | 'Basis' | 'LineEdits'
 
 export interface PayrollRunStaleInput {
   employeeId: number | null
@@ -241,6 +251,9 @@ export interface PayrollRunCreateRequest {
    * arrive as sentences to show verbatim.
    */
   runType?: PayrollRunType
+  /** Script 128: Attendance (omitted) or Full - a primary only; Full needs PAYROLL_BASIS_SET and a reason. */
+  payBasis?: PayBasis
+  basisReason?: string | null
 }
 
 // ───────────────────────────────── payslips ────────────────────────────────
@@ -271,6 +284,16 @@ export interface PayslipRow {
    * deductions." here. Non-empty means the row wants a human — show THIS text, not a paraphrase.
    */
   notes: string | null
+  /* Script 128 (absent from an API without it): this person's pay basis in the run and HR's edits. */
+  payBasis?: PayBasis
+  basisIsOwn?: boolean
+  basisReason?: string | null
+  editCount?: number
+  waitingCount?: number
+  notAppliedCount?: number
+  changedCount?: number
+  /** The payslip pays the person reading the grid. */
+  isViewerOwn?: boolean
 }
 
 /** The payslip document — GET /api/payroll/payslips/{id}. */
@@ -315,6 +338,13 @@ export interface Payslip {
   /** Payment is offered only on Approved; on Draft/Review the payment block is hidden entirely. */
   runStatus: PayrollRunStatus
   lockedAt: string | null
+  /**
+   * Script 128, safe for the employee: this person's pay basis and the run's. Null for a supplemental run (it has
+   * no pay basis) or from an API without the script. The page prints one neutral sentence when they are not plain
+   * attendance - never a reason or a name.
+   */
+  payBasis?: PayBasis | null
+  runBasis?: PayBasis | null
 }
 
 /** Where a payslip line came from. Attendance and Statutory have no single source row. */
@@ -329,6 +359,10 @@ export type PayslipLineSource =
   | 'Adjustment'
   | 'Separation'
   | 'Statutory'
+  | 'ExitPermission'
+  | 'LeavePayout'
+  /** Script 128: a line HR added by hand (its sourceId is the edit's id). */
+  | 'Manual'
 
 /**
  * One line, and its provenance.
@@ -569,6 +603,10 @@ export interface PayslipLineLookup {
 }
 
 export interface PayrollComponentType {
+  /** Script 128 (absent from older APIs): the code payroll finds the type by; null for a type of the company's own. */
+  systemCode?: string | null
+  /** A type switched off on the Component types page is not offered for a new line. */
+  isActive?: boolean
   componentTypeId: number
   name: string
   /** Earning / Deduction / EmployerCost. */
@@ -695,4 +733,193 @@ export interface PayslipShortDays {
   lineQuantity: number | null
   totalMissingDays: number
   days: PayslipShortDay[]
+}
+
+// ─────────────── script 128: the pay basis and payslip lines edited by hand ───────────────
+
+/** Attendance (every run before script 128) or Full salary. */
+export type PayBasis = 'Attendance' | 'Full'
+
+/**
+ * Where an edit stands against the run's last generation. Applied: in the figures. Waiting: saved after it (the
+ * run must be regenerated; Approve refuses). Changed: applied, but the computed figure under it moved after it was
+ * made (Approve refuses until HR keeps it or takes it back). NotApplied: its line is no longer computed (kept, never
+ * blocks). Exempt: the person is set to "No salary, attendance or roster".
+ */
+export type LineEditState = 'Applied' | 'Waiting' | 'NotApplied' | 'Changed' | 'Exempt'
+
+export interface RunChangeSummary {
+  payrollRunId: number
+  status: PayrollRunStatus
+  runType: PayrollRunType
+  /** The generation the list describes: the Approve dialog keeps it and sends it back as expectedGeneratedAt. */
+  generatedAt: string | null
+  payBasis: PayBasis
+  basisReason: string | null
+  basisSetByName: string | null
+  basisSetAtUtc: string | null
+  /** The person who set the run's basis is paid by this run (a grey note for the Owner). */
+  basisSetByIsPaid: boolean
+  /** ...and gained from it: on full salary themselves, with something attendance would have deducted from them (red).
+   *  Absent from an API older than the second review of script 128. */
+  basisSetByGains?: boolean
+  fullCount: number
+  ownBasisCount: number
+  editCount: number
+  waitingCount: number
+  notAppliedCount: number
+  changedCount: number
+  exemptCount: number
+  /** A change was saved after the last generation: Approve refuses until the run is regenerated. */
+  changedSinceGenerated: boolean
+  viewerHasFullAccess: boolean
+}
+
+export interface EmployeeBasisRow {
+  employeeId: number
+  employeeName: string | null
+  basis: PayBasis
+  reason: string | null
+  setByName: string | null
+  setAtUtc: string
+  payslipId: number | null
+  hasPayslip: boolean
+  isExempt: boolean
+  /** Set by the person it pays (red for the Owner). */
+  byPersonPaid: boolean
+}
+
+export interface LineEditRow {
+  lineEditId: number
+  employeeId: number
+  employeeName: string | null
+  payslipId: number | null
+  /** The line the edit maps to now; null when removed (0) or not applied. */
+  payslipLineId: number | null
+  lineAmount: number | null
+  isAdded: boolean
+  sourceType: PayslipLineSource
+  sourceId: number | null
+  componentTypeId: number
+  componentName: string | null
+  /** The type's system code (BASIC, INDEMNITY, UNUSED_LEAVE...); null for a type of the company's own. */
+  componentCode: string | null
+  category: string | null
+  currencyCode: string
+  /** The computed figure the edit was decided against. */
+  computedAtEdit: number | null
+  /** What the last generation computed under it (null = nothing computed). */
+  computedAmount: number | null
+  newAmount: number
+  inStatutoryBase: boolean | null
+  label: string | null
+  reason: string
+  editedByName: string | null
+  editedAtUtc: string
+  byPersonPaid: boolean
+  state: LineEditState
+  /** The record's own figure: tips distributed, the expense as approved, what is still owed on the advance. */
+  sourceLimit: number | null
+}
+
+export interface EditLogRow {
+  editLogId: number
+  employeeId: number | null
+  employeeName: string | null
+  kind: 'RunBasis' | 'EmpBasis' | 'Line'
+  action: 'Set' | 'Cleared' | 'Edited' | 'Confirmed' | 'Added' | 'Changed' | 'Removed' | 'Reverted'
+  lineEditId: number | null
+  componentName: string | null
+  sourceType: string | null
+  currencyCode: string | null
+  oldAmount: number | null
+  newAmount: number | null
+  oldBasis: PayBasis | null
+  newBasis: PayBasis | null
+  reason: string
+  actedByName: string | null
+  actedAtUtc: string
+  byPersonPaid: boolean
+}
+
+/** GET /api/payroll/runs/{id}/changes — the run page's card and the Approve dialog. */
+export interface PayrollRunChanges {
+  /** False on a database without script 128. */
+  available: boolean
+  run: RunChangeSummary | null
+  employees: EmployeeBasisRow[]
+  edits: LineEditRow[]
+  log: EditLogRow[]
+}
+
+export interface PayslipBasisInfo {
+  payslipId: number
+  payrollRunId: number
+  employeeId: number
+  status: PayrollRunStatus
+  runType: PayrollRunType
+  generatedAt: string | null
+  runBasis: PayBasis
+  ownBasis: PayBasis | null
+  effectiveBasis: PayBasis
+  reason: string | null
+  setByName: string | null
+  setAtUtc: string | null
+  ownBasisByPersonPaid: boolean
+  /** The payslip pays the person reading it. */
+  isViewerOwn: boolean
+  /** The reader is the Owner or the Admin: they may change their own pay too. */
+  viewerHasFullAccess: boolean
+  isExempt: boolean
+}
+
+export interface LineKeyRow {
+  payslipLineId: number
+  componentTypeId: number
+  componentCode: string | null
+  sourceLimit: number | null
+}
+
+/** GET /api/payroll/payslips/{id}/changes — payroll readers only, never the employee. */
+export interface PayslipChanges {
+  available: boolean
+  basis: PayslipBasisInfo | null
+  edits: LineEditRow[]
+  log: EditLogRow[]
+  lineKeys: LineKeyRow[]
+}
+
+/** The answer to every change: saved, then regenerated when the caller may prepare payroll. */
+export interface PayrollChangeResult {
+  payrollRunId: number
+  employeeId: number | null
+  lineEditId: number | null
+  /** The person's payslip AFTER the regenerate: every generation gives every payslip a new id. */
+  payslipId: number | null
+  regenerated: boolean
+  /** Why the run was not regenerated (Generate's own sentence); null when it was. */
+  regenerateError: string | null
+  generatedAt: string | null
+}
+
+/** PUT runs/{id}/employees/{employeeId}/lines: the line's stable key and the figure the editor saw. */
+export interface PayslipLineEditRequest {
+  sourceType?: string | null
+  sourceId?: number | null
+  componentTypeId: number
+  currencyCode?: string | null
+  /** A line added by hand: its edit's id (the key is then not used). */
+  lineEditId?: number | null
+  seenAmount: number
+  amount: number
+  reason: string
+}
+
+export interface PayslipLineAddRequest {
+  componentTypeId: number
+  amount: number
+  currencyCode: 'USD' | 'LBP'
+  inStatutoryBase?: boolean | null
+  label?: string | null
+  reason: string
 }

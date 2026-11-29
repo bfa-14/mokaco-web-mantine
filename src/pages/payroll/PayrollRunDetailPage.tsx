@@ -15,12 +15,14 @@ import { GridHeaderContent } from '../../components/grid/GridHeaderFilter'
 import { useLive } from '../../live/useLive'
 import { useLiveEnabled } from '../../live/useLiveSettings'
 import { payrollRunsService } from '../../services/payrollService'
-import type { PayrollRunDetail, PayrollRunStaleness, PayslipRow } from '../../types/payroll'
+import type { PayBasis, PayrollRunChanges, PayrollRunDetail, PayrollRunStaleness, PayslipRow } from '../../types/payroll'
 import { dateTime } from '../workflow/workflowFormat'
 import { SisPostingCard } from './SisPostingCard'
 import {
   approveBody, canOfferApprove, dayAfter, earlyLockCutoff, isEarlyLock, summarizeStaleness,
 } from './payrollRunRules'
+import { approveState, basisKey, canSetBasis, ownChangeBlocked, summarizeChanges } from './payrollEdits'
+import { BasisModal, iso, RunChangesList, showChangeResult, useIsPhone } from './payrollChangeUi'
 import './payroll.css'
 
 const EMPTY_SLIPS: PayslipRow[] = []
@@ -70,6 +72,16 @@ export default function PayrollRunDetailPage() {
   const [sorting, setSorting] = useState<SortingState>([])
   const [globalFilter, setGlobalFilter] = useState('')
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
+  /* SCRIPT 128: everything changed by hand (the card), the pay basis dialog, and the Approve dialog's OWN copy of
+     the list it showed - with the generation it describes, which is what the approval sends back. The page's
+     `detail` is re-read on every live update; the dialog's copy is not, so the Owner approves what was shown. */
+  const [changes, setChanges] = useState<PayrollRunChanges | null>(null)
+  const [basisFor, setBasisFor] = useState<{ person: { employeeId: number; name: string; own: PayBasis | null } | null; ownPay?: boolean } | null>(null)
+  const [snap, setSnap] = useState<{ generatedAt: string | null; changes: PayrollRunChanges | null } | undefined>(undefined)
+  const [snapError, setSnapError] = useState<string | null>(null)
+  const [ticked, setTicked] = useState(false)
+  const phone = useIsPhone()
+  const canBasis = hasPermission(PERMISSION.PAYROLL_BASIS_SET)
 
   // A failed read must not take the page down: the banner is an ADVISORY — Approve asks the same
   // question itself and refuses a stale run with the same names.
@@ -90,6 +102,11 @@ export default function PayrollRunDetailPage() {
       })
       .catch((e) => setError(getErrorMessage(e)))
     refreshStaleness()
+    // the card of changes made by hand: advisory too - an API without script 128 answers available: false
+    payrollRunsService
+      .changes(runId)
+      .then(setChanges)
+      .catch(() => setChanges(null))
   }, [runId, refreshStaleness])
   useEffect(refresh, [refresh])
 
@@ -128,6 +145,8 @@ export default function PayrollRunDetailPage() {
     () => (warningsOnly ? slips.filter((s) => s.notes && s.notes.trim() !== '') : slips),
     [slips, warningsOnly],
   )
+  /** The payslips that carry a warning (a negative net, no basic salary...), named in the Approve dialog. */
+  const warned = useMemo(() => slips.filter((s) => s.notes && s.notes.trim() !== ''), [slips])
 
   /* ── WHAT CHANGED SINCE THE RUN WAS GENERATED (QA3 PAY-5 / REL-3) ───────────────────────────
    *
@@ -154,35 +173,99 @@ export default function PayrollRunDetailPage() {
   const early = h != null && isEarlyLock(h, new Date())
   const cutoff = earlyLockCutoff(staleness?.generatedUpTo, new Date())
 
+  /* ── SCRIPT 128: the pay basis and the changes made by hand ─────────────────────────────────────── */
+  const changeSummary = useMemo(() => summarizeChanges(changes?.available ? changes : null), [changes])
+  const viewerFull = Boolean(changes?.run?.viewerHasFullAccess)
+  const mayBasis = canSetBasis(canBasis, h)
+  const runBasis: PayBasis = changes?.run?.payBasis ?? 'Attendance'
+  const snapSummary = useMemo(() => summarizeChanges(snap?.changes ?? null), [snap])
+  const approval = approveState({
+    loading: snap === undefined,
+    snapshotGeneratedAt: snap === undefined ? undefined : snap.generatedAt,
+    headerGeneratedAt: h?.generatedAt ?? null,
+    changeCount: snapSummary.count,
+    blocked: snapSummary.blocked,
+    ticked,
+    early,
+    earlyConfirmed,
+  })
+
+  /** Opens the Approve dialog with its own copy of the list (and of the generation it describes). */
+  const openApprove = useCallback(() => {
+    setEarlyConfirmed(false)
+    setTicked(false)
+    setSnap(undefined)
+    setSnapError(null)
+    setConfirmApprove(true)
+    payrollRunsService
+      .changes(runId)
+      .then((c) => setSnap({ generatedAt: c.available ? (c.run?.generatedAt ?? null) : (detail?.header.generatedAt ?? null), changes: c.available ? c : null }))
+      .catch((e) => setSnapError(getErrorMessage(e)))
+  }, [runId, detail])
+
   const columns = useMemo(
     () => [
-      columnHelper.accessor('employeeName', { header: 'Employee' }),
+      columnHelper.accessor('employeeName', { header: tr('payroll.run.col.employee') }),
       columnHelper.accessor('branchName', {
-        header: 'Branch',
+        header: tr('payroll.run.col.branch'),
         size: 120,
         meta: { filterOptions: optionsFrom(gridData, (r) => r.branchName) },
       }),
-      columnHelper.accessor('paidDayFraction', { header: 'Days', size: 70 }),
-      columnHelper.accessor('overtimeMinutes', { header: 'OT min', size: 80 }),
+      /* SCRIPT 128: the person's pay basis (a dot when it is their own, the reason on hover; a click changes it and
+         must not open the payslip) and their edits (amber while one waits or is not applied, red to confirm) */
+      columnHelper.accessor((r) => r.payBasis ?? 'Attendance', {
+        id: 'basis',
+        header: tr('payroll.basis.column'),
+        size: 110,
+        cell: (c) => {
+          const r = c.row.original
+          const basis = basisKey(r.payBasis)
+          const badge = (
+            <span className={basis === 'Full' ? 'pr-chip pr-chip-full' : 'pr-chip'} title={r.basisReason ?? undefined}>
+              {tr(`payroll.basis.short.${basis}`)}{r.basisIsOwn ? ' •' : ''}
+            </span>
+          )
+          return mayBasis && !ownChangeBlocked(r.isViewerOwn, viewerFull) ? (
+            <button type="button" className="pr-link-button pr-cell-button" aria-label={tr('payroll.basis.change')}
+              onClick={(e) => { e.stopPropagation(); setBasisFor({ person: { employeeId: r.employeeId, name: r.employeeName, own: r.basisIsOwn ? basisKey(r.payBasis) : null }, ownPay: Boolean(r.isViewerOwn) }) }}>
+              {badge}
+            </button>
+          ) : badge
+        },
+        meta: { filterText: (v) => tr(`payroll.basis.short.${basisKey(v as string)}`) },
+      }),
+      columnHelper.accessor((r) => r.editCount ?? 0, {
+        id: 'edits',
+        header: tr('payroll.edit.column'),
+        size: 80,
+        cell: (c) => {
+          const r = c.row.original
+          if (!r.editCount) return ''
+          const cls = r.changedCount ? 'pr-count pr-count-red' : r.waitingCount || r.notAppliedCount ? 'pr-count pr-count-amber' : 'pr-count'
+          return <span className={cls}>{r.editCount}</span>
+        },
+      }),
+      columnHelper.accessor('paidDayFraction', { header: tr('payroll.run.col.days'), size: 70 }),
+      columnHelper.accessor('overtimeMinutes', { header: tr('payroll.run.col.otMin'), size: 80 }),
       // Money columns group thousands and print an em-dash for null, so all four match on what
       // they print — a payroll figure is always four digits or more, where raw and printed differ.
       columnHelper.accessor('grossUsd', {
-        header: 'Gross USD',
+        header: tr('payroll.run.col.grossUsd'),
         cell: (c) => fmt(c.getValue()),
         meta: { filterText: fmt },
       }),
       columnHelper.accessor('grossLbp', {
-        header: 'Gross LBP',
+        header: tr('payroll.run.col.grossLbp'),
         cell: (c) => fmt(c.getValue()),
         meta: { filterText: fmt },
       }),
       columnHelper.accessor('netUsd', {
-        header: 'Net USD',
+        header: tr('payroll.run.col.netUsd'),
         cell: (c) => <b>{fmt(c.getValue())}</b>,
         meta: { filterText: fmt },
       }),
       columnHelper.accessor('netLbp', {
-        header: 'Net LBP',
+        header: tr('payroll.run.col.netLbp'),
         cell: (c) => <b>{fmt(c.getValue())}</b>,
         meta: { filterText: fmt },
       }),
@@ -198,18 +281,18 @@ export default function PayrollRunDetailPage() {
       // An UNPAID payslip prints a dash whatever paymentMethod holds, so the match has to be on
       // the printed value — filtering the raw column would claim people were paid who were not.
       columnHelper.accessor('paymentMethod', {
-        header: 'Paid',
+        header: tr('payroll.run.col.paid'),
         size: 80,
         cell: (c) => {
           const d = c.row.original
-          return d.paidAt ? `${d.paymentMethod}` : '—'
+          return d.paidAt ? tr(`payroll.mine.method.${d.paymentMethod}`, { defaultValue: d.paymentMethod ?? '' }) : '—'
         },
         meta: { filterText: (v, row) =>
-          row.paidAt ? String(v ?? '') : '—' },
+          row.paidAt ? tr(`payroll.mine.method.${String(v ?? '')}`, { defaultValue: String(v ?? '') }) : '—' },
       }),
     ],
     // `gridData` only feeds the Branch dropdown's option list.
-    [gridData],
+    [gridData, tr, mayBasis, viewerFull],
   )
 
   const table = useReactTable({
@@ -238,8 +321,8 @@ export default function PayrollRunDetailPage() {
   if (!h) {
     return (
       <div>
-        <div className="page-head"><h1 className="page-title">Payroll run</h1></div>
-        {error ? <div className="wf-balance-warn">{error}</div> : <p>Loading…</p>}
+        <div className="page-head"><h1 className="page-title">{tr('payroll.run.pageTitle')}</h1></div>
+        {error ? <div className="wf-balance-warn">{error}</div> : <p>{tr('payroll.run.loading')}</p>}
       </div>
     )
   }
@@ -248,22 +331,37 @@ export default function PayrollRunDetailPage() {
     <div>
       <div className="page-head">
         <div>
-          <h1 className="page-title">Payroll · {h.periodYearMonth}</h1>
+          <h1 className="page-title">{tr('payroll.run.heading', { period: h.periodYearMonth })}</h1>
           <p className="page-subtitle">
             <span className={
               h.status === 'Approved' ? 'pr-chip pr-chip-approved'
               : h.status === 'Review' ? 'pr-chip pr-chip-review'
               : h.status === 'Cancelled' ? 'pr-chip pr-chip-cancelled' : 'pr-chip'
             }>
-              {h.status === 'Approved' ? '🔒 Approved' : h.status}
+              {h.status === 'Approved' ? `🔒 ${tr('payroll.status.Approved')}` : tr(`payroll.status.${h.status}`, { defaultValue: h.status })}
             </span>
-            {'  '}· primary {h.primaryCurrency}
-            {h.runType === 'Supplemental' && <> · Supplemental (off-cycle)</>}
-            {h.generatedAt && <> · generated {dateTime(h.generatedAt)}</>}
+            {'  '}· {tr('payroll.run.primaryCurrency', { currency: h.primaryCurrency })}
+            {h.runType === 'Supplemental' && <> · {tr('payroll.runType.SupplementalLong')}</>}
+            {h.generatedAt && <> · {tr('payroll.run.generated')} <bdi>{dateTime(h.generatedAt)}</bdi></>}
           </p>
+          {/* SCRIPT 128: the run's pay basis, how many people are set the other way, and "Change…" */}
+          {h.runType === 'Primary' && changes?.available && (
+            <p className="page-subtitle pr-basis-line">
+              <span className={runBasis === 'Full' ? 'pr-chip pr-chip-full' : 'pr-chip'}>
+                {tr('payroll.basis.title')}: {tr(`payroll.basis.${runBasis}`)}
+              </span>
+              {(changes.run?.ownBasisCount ?? 0) > 0 && <> · {tr('payroll.basis.others', { count: changes.run?.ownBasisCount ?? 0 })}</>}
+              {mayBasis && (
+                <>
+                  {' '}
+                  <Button size="compact-sm" variant="subtle" onClick={() => setBasisFor({ person: null })}>{tr('payroll.basis.change')}</Button>
+                </>
+              )}
+            </p>
+          )}
         </div>
         <div className="page-head-actions">
-          <ActionIcon variant="default" size="lg" aria-label="Refresh" onClick={refresh}>
+          <ActionIcon variant="default" size="lg" aria-label={tr('common.refresh')} onClick={refresh}>
             <IconRefresh size={16} />
           </ActionIcon>
         </div>
@@ -271,24 +369,23 @@ export default function PayrollRunDetailPage() {
 
       {h.status === 'Approved' && (
         <div className="pr-lock-banner">
-          Locked {h.lockedAt ? dateTime(h.lockedAt) : ''} by {h.approvedBy}. Nothing
-          in this run can change. Corrections go to the next period as adjustments.{' '}
+          {tr('payroll.run.lockedBanner', { at: iso(h.lockedAt ? dateTime(h.lockedAt) : ''), by: iso(h.approvedBy) })}{' '}
           {/* An adjustment is a request now, so this goes to the chain, not to a form. The period
               and the run being corrected are no longer prefilled — the request form defaults to the
               current month and lists the locked runs itself. */}
           <Link to="/requests/new?type=PAYROLL_ADJUSTMENT">
-            New adjustment
+            {tr('payroll.run.newAdjustment')}
           </Link>
         </div>
       )}
       {h.status === 'Cancelled' && (
-        <div className="wf-balance-warn">Cancelled: {h.cancelReason}</div>
+        <div className="wf-balance-warn">{tr('payroll.run.cancelled', { reason: iso(h.cancelReason) })}</div>
       )}
 
       {/* frozen rates */}
       {detail!.rates.length > 0 && (
         <div className="pr-card">
-          <div className="pr-card-title">Frozen rates — every payslip in this run uses these</div>
+          <div className="pr-card-title">{tr('payroll.run.ratesTitle')}</div>
           {/* QA3 REL-11: a Draft re-reads its rates as of the period end at every Generate; from Review on
               the snapshot is frozen. Say which, so the figures below are read for what they are. */}
           {(h.status === 'Draft' || h.status === 'Review') && (
@@ -298,8 +395,8 @@ export default function PayrollRunDetailPage() {
           )}
           {detail!.rates.map((r) => (
             <div key={`${r.fromCurrency}${r.toCurrency}`}>
-              1 {r.toCurrency} = {fmt(1 / r.rate)} {r.fromCurrency} · {r.rateType} · frozen as of{' '}
-              {r.sourceEffectiveDate.slice(0, 10)}
+              {/* the equation is one left-to-right unit: in an Arabic line its parts would otherwise swap sides */}
+              {tr('payroll.run.rateLine', { equation: iso(`1 ${r.toCurrency} = ${fmt(1 / r.rate)} ${r.fromCurrency}`), type: iso(r.rateType), date: iso(r.sourceEffectiveDate.slice(0, 10)) })}
             </div>
           ))}
         </div>
@@ -308,30 +405,28 @@ export default function PayrollRunDetailPage() {
       {/* totals per currency, never merged */}
       {t && t.payslipCount > 0 && (
         <div className="pr-card">
-          <div className="pr-card-title">Totals — {t.payslipCount} payslip(s)</div>
+          <div className="pr-card-title">{tr('payroll.run.totalsTitle', { count: t.payslipCount })}</div>
           <table className="pr-totals">
             <thead><tr><th /><th>USD</th><th>LBP</th></tr></thead>
             <tbody>
-              <tr><td>Gross</td><td>{fmt(t.grossUsd)}</td><td>{fmt(t.grossLbp)}</td></tr>
-              <tr><td>Deductions</td><td>{fmt(t.deductionsUsd)}</td><td>{fmt(t.deductionsLbp)}</td></tr>
-              <tr className="pr-totals-net"><td>Net</td><td>{fmt(t.netUsd)}</td><td>{fmt(t.netLbp)}</td></tr>
+              <tr><td>{tr('payroll.run.gross')}</td><td>{fmt(t.grossUsd)}</td><td>{fmt(t.grossLbp)}</td></tr>
+              <tr><td>{tr('payroll.run.deductions')}</td><td>{fmt(t.deductionsUsd)}</td><td>{fmt(t.deductionsLbp)}</td></tr>
+              <tr className="pr-totals-net"><td>{tr('payroll.run.net')}</td><td>{fmt(t.netUsd)}</td><td>{fmt(t.netLbp)}</td></tr>
               {/* An off-cycle run computes no statutory contributions, so this row is always zero.
                   Printing a row of zeroes invites the reading that the employer owed nothing this
                   month, when the truth is that this run never asked the question. */}
               {h.runType !== 'Supplemental' && (
-                <tr><td>Employer cost</td><td>{fmt(t.employerCostUsd)}</td><td>{fmt(t.employerCostLbp)}</td></tr>
+                <tr><td>{tr('payroll.run.employerCost')}</td><td>{fmt(t.employerCostUsd)}</td><td>{fmt(t.employerCostLbp)}</td></tr>
               )}
             </tbody>
           </table>
-          <div className="pr-muted">≈ {fmt(t.netPrimary)} {h.primaryCurrency} total net, at the frozen rate</div>
+          <div className="pr-muted">{tr('payroll.run.totalNet', { amount: iso(fmt(t.netPrimary)), currency: h.primaryCurrency })}</div>
           {h.runType === 'Supplemental' && (
-            <div className="pr-muted">
-              Off-cycle run — statutory contributions are not computed; each payslip says so.
-            </div>
+            <div className="pr-muted">{tr('payroll.run.noStatutory')}</div>
           )}
           {t.payslipsWithWarnings > 0 && (
             <button className="pr-warn-link" onClick={() => setWarningsOnly((v) => !v)}>
-              ⚠ {t.payslipsWithWarnings} payslip(s) with warnings — {warningsOnly ? 'show all' : 'show only those'}
+              {tr('payroll.run.warnings', { count: t.payslipsWithWarnings })} — {warningsOnly ? tr('payroll.run.showAll') : tr('payroll.run.showOnly')}
             </button>
           )}
         </div>
@@ -395,15 +490,15 @@ export default function PayrollRunDetailPage() {
                   onClick={() => act(() => payrollRunsService.generate(runId), false)}
                 >
                   {h.runType === 'Supplemental'
-                    ? 'Generate from signed adjustments'
-                    : h.generatedAt ? 'Regenerate payslips' : 'Generate payslips'}
+                    ? tr('payroll.run.generateSupplemental')
+                    : h.generatedAt ? tr('payroll.run.regenerateFull') : tr('payroll.run.generate')}
                 </Button>
                 <Button variant="default" disabled={busy || !h.generatedAt}
                   onClick={() => act(() => payrollRunsService.sendToReview(runId), false)}>
-                  Send to review
+                  {tr('payroll.run.sendToReview')}
                 </Button>
                 <Button variant="subtle" disabled={busy} onClick={() => setCancelOpen(true)}>
-                  Cancel run…
+                  {tr('payroll.run.cancelRun')}
                 </Button>
               </>
             )}
@@ -411,7 +506,7 @@ export default function PayrollRunDetailPage() {
                 creates the row. Regenerate afterwards and it appears as a line. Left open to every
                 reader — raising a request needs no payroll trust at all, and the chain decides. */}
             <Link to="/requests/new?type=PAYROLL_ADJUSTMENT">
-              Add one-off item…
+              {tr('payroll.run.addOneOff')}
             </Link>
           </>
         )}
@@ -420,15 +515,15 @@ export default function PayrollRunDetailPage() {
             {canRun && (
               <Button variant="default" disabled={busy}
                 onClick={() => act(() => payrollRunsService.generate(runId), false)}>
-                Regenerate
+                {tr('payroll.run.regenerate')}
               </Button>
             )}
             {/* THE LOCK. Its own code, and hidden rather than disabled — a greyed-out "Approve &
                 lock" on a month somebody may never approve is an invitation to go looking for the
                 permission to press it. */}
             {canApprove && (
-              <Button disabled={busy} onClick={() => { setEarlyConfirmed(false); setConfirmApprove(true) }}>
-                Approve & lock…
+              <Button disabled={busy} onClick={openApprove}>
+                {tr('payroll.approve.open')}
               </Button>
             )}
             {!canApprove && holdsApprove && (
@@ -436,17 +531,27 @@ export default function PayrollRunDetailPage() {
             )}
             {canRun && (
               <Button variant="subtle" disabled={busy} onClick={() => setCancelOpen(true)}>
-                Cancel run…
+                {tr('payroll.run.cancelRun')}
               </Button>
             )}
             {/* Still open, so an adjustment can still reach this period — but it has to be signed
                 first, and approving this run closes the door. */}
             <Link to="/requests/new?type=PAYROLL_ADJUSTMENT">
-              Add one-off item…
+              {tr('payroll.run.addOneOff')}
             </Link>
           </>
         )}
       </div>
+
+      {/* SCRIPT 128: EVERYTHING CHANGED BY HAND - the run's pay basis, the people paid the other way, every line
+          edited or added (computed -> new, the effect, the reason, who and when, its state), and the record. Never
+          cut: the Owner reads it here and again, as the same list, in the Approve dialog. */}
+      {changes?.available && changes.run && (
+        <div className="pr-card">
+          <div className="pr-card-title">{tr('payroll.changes.title', { count: changeSummary.count })}</div>
+          <RunChangesList changes={changes} history />
+        </div>
+      )}
 
       {/* payslips */}
       <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
@@ -454,12 +559,14 @@ export default function PayrollRunDetailPage() {
           <TextInput
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.currentTarget.value)}
-            placeholder="Search employees…"
+            placeholder={tr('payroll.run.search')}
             leftSection={<IconSearch size={14} />}
             w={220}
             size="xs"
           />
         </Group>
+        {/* SCRIPT 128: what the dot after a pay basis means - said on the page, a phone has no hover */}
+        {slips.some((s) => s.basisIsOwn) && <div className="pr-muted pr-grid-legend">{tr('payroll.basis.dotLegend')}</div>}
 
         <div className="table-scroll">
           <Table highlightOnHover withColumnBorders={false} verticalSpacing="xs" fz="sm">
@@ -493,7 +600,7 @@ export default function PayrollRunDetailPage() {
                 <Table.Tr>
                   <Table.Td colSpan={columns.length}>
                     <div className="empty-hint" style={{ padding: 16 }}>
-                      {h.generatedAt ? 'No payslips.' : 'Not generated yet.'}
+                      {h.generatedAt ? tr('payroll.run.noPayslips') : tr('payroll.run.notGenerated')}
                     </div>
                   </Table.Td>
                 </Table.Tr>
@@ -518,7 +625,7 @@ export default function PayrollRunDetailPage() {
 
         <Group justify="space-between" p="xs">
           <span className="hint" style={{ margin: 0 }}>
-            {totalRows === 0 ? 0 : pageIndex * pageSize + 1}–{Math.min((pageIndex + 1) * pageSize, totalRows)} of {totalRows}
+            {tr('common.pageInfo', { from: totalRows === 0 ? 0 : pageIndex * pageSize + 1, to: Math.min((pageIndex + 1) * pageSize, totalRows), total: totalRows })}
           </span>
           <Group gap="xs">
             <Select
@@ -542,15 +649,42 @@ export default function PayrollRunDetailPage() {
       <Modal
         opened={confirmApprove}
         onClose={() => setConfirmApprove(false)}
-        title="Approve and lock this run"
-        size={480}
+        title={tr('payroll.approve.title')}
+        size={640}
+        fullScreen={phone}
         centered
       >
-        <p>
-          Approving locks {h.periodYearMonth} permanently. Expenses on these payslips are stamped
-          reimbursed, advance balances are reduced, and adjustments are consumed. None of it can be
-          undone; later corrections go to the next period.
-        </p>
+        <p>{tr('payroll.approve.body', { period: h.periodYearMonth })}</p>
+        {/* SCRIPT 128: the list of changes made by hand, the dialog's own copy - with the tick that says it was read */}
+        {snapError && <div className="wf-balance-warn">{snapError}</div>}
+        {snap === undefined && !snapError && <p className="pr-muted">{tr('payroll.approve.loading')}</p>}
+        {snap?.changes && snapSummary.count > 0 && (
+          <div className="pr-approve-changes">
+            <div className="pr-card-title">{tr('payroll.approve.changesTitle', { count: snapSummary.count })}</div>
+            <div className="pr-approve-scroll">
+              <RunChangesList changes={snap.changes} link={false} />
+            </div>
+            <Checkbox mt={8} checked={ticked} disabled={busy}
+              label={tr('payroll.approve.changesConfirm', { count: snapSummary.count })}
+              onChange={(e) => { const v = e.currentTarget.checked; setTicked(v) }} />
+          </div>
+        )}
+        {approval === 'Reload' && (
+          <div className="pr-red-note">
+            {tr('payroll.approve.reload')}{' '}
+            <Button size="compact-sm" variant="light" onClick={openApprove}>{tr('payroll.approve.reloadButton')}</Button>
+          </div>
+        )}
+        {approval === 'Blocked' && <div className="pr-red-note">{tr('payroll.approve.notReady')}</div>}
+        {/* SCRIPT 128: a hand edit can leave a payslip with a negative net or another warning - named before the lock */}
+        {warned.length > 0 && (
+          <div className="pr-red-note">
+            <b>{tr('payroll.approve.warnings', { count: warned.length })}</b>
+            <ul className="pr-approve-warnings">
+              {warned.map((s) => <li key={s.payslipId}><bdi>{s.employeeName}</bdi>: <bdi>{s.notes}</bdi></li>)}
+            </ul>
+          </div>
+        )}
         {early && (
           <div className="wf-balance-warn">
             <b>{tr('payroll.run.earlyTitle')}</b>
@@ -574,12 +708,12 @@ export default function PayrollRunDetailPage() {
         {error && <div className="wf-balance-warn">{error}</div>}
         <div className="pr-actions">
           <Button
-            disabled={busy || (early && !earlyConfirmed)}
-            onClick={() => act(() => payrollRunsService.approve(runId, approveBody(early, earlyConfirmed)))}
+            disabled={busy || approval !== 'Ready'}
+            onClick={() => act(() => payrollRunsService.approve(runId, approveBody(early, earlyConfirmed, snap?.generatedAt)))}
           >
-            {busy ? 'Approving…' : early ? tr('payroll.run.approveEarly') : 'Approve & lock'}
+            {busy ? tr('payroll.approve.approving') : early ? tr('payroll.run.approveEarly') : tr('payroll.approve.approve')}
           </Button>
-          <Button variant="subtle" onClick={() => setConfirmApprove(false)}>Back</Button>
+          <Button variant="subtle" onClick={() => setConfirmApprove(false)}>{tr('payroll.approve.back')}</Button>
         </div>
       </Modal>
 
@@ -587,23 +721,39 @@ export default function PayrollRunDetailPage() {
       <Modal
         opened={cancelOpen}
         onClose={() => setCancelOpen(false)}
-        title="Cancel this run"
+        title={tr('payroll.cancel.title')}
         size={480}
+        fullScreen={phone}
         centered
       >
-        <p>A cancelled run is kept for the record and a new run for {h.periodYearMonth} becomes possible.</p>
+        <p>{tr('payroll.cancel.body', { period: h.periodYearMonth })}</p>
+        {/* SCRIPT 128: nothing made by hand travels to a new run */}
+        {changeSummary.count > 0 && <p className="pr-red-text">{tr('payroll.changes.cancelNote', { count: changeSummary.count })}</p>}
         <Textarea value={cancelReason} minRows={2}
-          placeholder="Why is it being cancelled?" disabled={busy}
+          placeholder={tr('payroll.cancel.reasonPlaceholder')} disabled={busy}
           onChange={(e) => setCancelReason(e.currentTarget.value)} />
         {error && <div className="wf-balance-warn">{error}</div>}
         <div className="pr-actions">
           <Button color="red" disabled={busy || cancelReason.trim() === ''}
             onClick={() => act(() => payrollRunsService.cancel(runId, cancelReason.trim()))}>
-            Cancel the run
+            {tr('payroll.cancel.confirm')}
           </Button>
-          <Button variant="subtle" onClick={() => setCancelOpen(false)}>Back</Button>
+          <Button variant="subtle" onClick={() => setCancelOpen(false)}>{tr('payroll.approve.back')}</Button>
         </div>
       </Modal>
+
+      {/* SCRIPT 128: the run's pay basis, or one person's - mounted only while open, so it starts afresh */}
+      {basisFor && (
+        <BasisModal
+          opened
+          onClose={() => setBasisFor(null)}
+          runId={runId}
+          person={basisFor.person}
+          runBasis={runBasis}
+          ownPay={basisFor.ownPay}
+          onDone={(result) => { showChangeResult(result, tr); refresh() }}
+        />
+      )}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 /* src/pages/payroll/PayrollRunsPage.tsx */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
 import type { ColumnFiltersState, SortingState } from '@tanstack/react-table'
@@ -20,7 +21,7 @@ import { payrollRunsService } from '../../services/payrollService'
 import { exitPermissionsService } from '../../services/workflowService'
 import { dateTime } from '../workflow/workflowFormat'
 import { leaveTypesService } from '../../services/hrService'
-import type { AttendanceReadiness, PayrollRunListItem, PayrollRunType } from '../../types/payroll'
+import type { AttendanceReadiness, PayBasis, PayrollRunListItem, PayrollRunType } from '../../types/payroll'
 import type { LeaveType } from '../../types/hr'
 import './payroll.css'
 
@@ -39,9 +40,9 @@ function currentPeriod(): string {
  * Module-level so the radio group's dataSource is referentially stable — a fresh array on every
  * render would rebuild the widget whenever anything else in the panel changed.
  */
-const RUN_TYPES: { value: PayrollRunType; text: string }[] = [
-  { value: 'Primary', text: 'Primary' },
-  { value: 'Supplemental', text: 'Supplemental (off-cycle)' },
+const RUN_TYPES: { value: PayrollRunType; textKey: string }[] = [
+  { value: 'Primary', textKey: 'payroll.runType.Primary' },
+  { value: 'Supplemental', textKey: 'payroll.runType.SupplementalLong' },
 ]
 
 
@@ -55,21 +56,17 @@ function beirutToday(): string {
  * on THIS month's undecided rows, not on whatever month that page defaults to.
  */
 const READINESS_ITEMS: {
+  /** Also its words: payroll.runs.ready.<key>. */
   key: keyof AttendanceReadiness
-  label: string
   to: (ready: AttendanceReadiness) => string
 }[] = [
-  { key: 'unprocessedPunches', label: 'Unprocessed punches', to: () => '/attendance/import' },
-  { key: 'unresolvedPinPunches', label: 'Unresolved PINs', to: () => '/attendance/unresolved' },
-  { key: 'openAnomalies', label: 'Open anomalies', to: (r) => `/attendance/anomalies${periodQuery(r)}` },
-  { key: 'pendingCorrections', label: 'Pending corrections', to: () => '/attendance/corrections' },
-  { key: 'rosteredDaysWithNoRecord', label: 'Rostered days with no record', to: () => '/attendance/daily' },
-  { key: 'undecidedExitVariances', label: 'Undecided exit variances', to: () => '/attendance/exit-variances' },
-  {
-    key: 'undecidedAnomalies',
-    label: 'Undecided anomalies',
-    to: (r) => `/attendance/anomalies${periodQuery(r)}&decision=undecided`,
-  },
+  { key: 'unprocessedPunches', to: () => '/attendance/import' },
+  { key: 'unresolvedPinPunches', to: () => '/attendance/unresolved' },
+  { key: 'openAnomalies', to: (r) => `/attendance/anomalies${periodQuery(r)}` },
+  { key: 'pendingCorrections', to: () => '/attendance/corrections' },
+  { key: 'rosteredDaysWithNoRecord', to: () => '/attendance/daily' },
+  { key: 'undecidedExitVariances', to: () => '/attendance/exit-variances' },
+  { key: 'undecidedAnomalies', to: (r) => `/attendance/anomalies${periodQuery(r)}&decision=undecided` },
 ]
 
 /** The readiness period as the `?from&to` the Anomalies page reads. */
@@ -91,7 +88,11 @@ export default function PayrollRunsPage() {
      anybody who needed to read a month's figures was also trusted to start payroll for it. The list
      below stays fully readable without the write trust — only the acts disappear. */
   const { hasPermission } = useAuth()
+  const { t } = useTranslation()
   const canRun = hasPermission(PERMISSION.PAYROLL_RUN)
+  /* SCRIPT 128: a primary run created on FULL SALARY needs PAYROLL_BASIS_SET (the server checks it again) and a
+     reason the Owner reads; attendance that is not ready does not stop it. */
+  const canBasis = hasPermission(PERMISSION.PAYROLL_BASIS_SET)
   /* Posting converted exit-permission time as leave is POST /api/exit-permissions/post-leave, which is
      ATTENDANCE_MANAGE — not a payroll code (QA3 WEB-14). Offered on the code that endpoint checks, so the
      button appears exactly where pressing it works. */
@@ -102,6 +103,8 @@ export default function PayrollRunsPage() {
   const [period, setPeriod] = useState<string>(currentPeriod())
   const [runType, setRunType] = useState<PayrollRunType>('Primary')
   const [notes, setNotes] = useState('')
+  const [payBasis, setPayBasis] = useState<PayBasis>('Attendance')
+  const [basisReason, setBasisReason] = useState('')
   const [readiness, setReadiness] = useState<{ key: string; data: AttendanceReadiness } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -176,8 +179,8 @@ export default function PayrollRunsPage() {
       notifications.show({
         message:
           result.leaveMovementsPosted > 0
-            ? `Posted ${result.leaveMovementsPosted} leave movement(s) for ${closePeriod}.`
-            : `Nothing left to post for ${closePeriod} — every converted exit permission was already done.`,
+            ? t('payroll.runs.posted', { count: result.leaveMovementsPosted, period: closePeriod })
+            : t('payroll.runs.nothingToPost', { period: closePeriod }),
         color: result.leaveMovementsPosted > 0 ? 'green' : 'blue',
         autoClose: 5000,
       })
@@ -186,7 +189,7 @@ export default function PayrollRunsPage() {
     } finally {
       setPosting(false)
     }
-  }, [closePeriod, closeLeaveTypeId])
+  }, [closePeriod, closeLeaveTypeId, t])
 
   /* readiness for the chosen period, tagged so a period change drops stale data.
      NOT FETCHED FOR A SUPPLEMENTAL: attendance completeness is the primary run's gate. An
@@ -222,10 +225,12 @@ export default function PayrollRunsPage() {
     setSaving(true)
     setError(null)
     try {
+      const full = runType === 'Primary' && payBasis === 'Full'
       const r = await payrollRunsService.create({
         periodYearMonth: period,
         notes: notes.trim() || null,
         runType,
+        ...(full ? { payBasis: 'Full' as const, basisReason: basisReason.trim() } : {}),
       })
       navigate(`/payroll/runs/${r.payrollRunId}`)
     } catch (e) {
@@ -237,7 +242,7 @@ export default function PayrollRunsPage() {
     } finally {
       setSaving(false)
     }
-  }, [period, notes, runType, navigate])
+  }, [period, notes, runType, payBasis, basisReason, navigate])
 
   const statusCell = useCallback((s: string) => {
     const cls =
@@ -245,10 +250,11 @@ export default function PayrollRunsPage() {
       : s === 'Review' ? 'pr-chip pr-chip-review'
       : s === 'Cancelled' ? 'pr-chip pr-chip-cancelled'
       : 'pr-chip'
-    return <span className={cls}>{s === 'Approved' ? '🔒 Approved' : s}</span>
-  }, [])
+    return <span className={cls}>{s === 'Approved' ? `🔒 ${t('payroll.status.Approved')}` : t(`payroll.status.${s}`, { defaultValue: s })}</span>
+  }, [t])
 
-  /** The period, with the off-cycle runs saying so — two runs can share a month otherwise. */
+  /** The period, with the off-cycle runs saying so — two runs can share a month otherwise — and (script 128) the
+   *  months paid on full salary. */
   const periodCell = useCallback((r: PayrollRunListItem) => {
     return (
       <span>
@@ -256,12 +262,18 @@ export default function PayrollRunsPage() {
         {r.runType === 'Supplemental' && (
           <>
             {' '}
-            <span className="pr-chip">Supplemental</span>
+            <span className="pr-chip">{t('payroll.runType.Supplemental')}</span>
+          </>
+        )}
+        {r.payBasis === 'Full' && (
+          <>
+            {' '}
+            <span className="pr-chip pr-chip-full">{t('payroll.basis.short.Full')}</span>
           </>
         )}
       </span>
     )
-  }, [])
+  }, [t])
 
   const grid = useMemo(() => runs, [runs])
 
@@ -270,32 +282,33 @@ export default function PayrollRunsPage() {
       // The cell appends a "Supplemental" chip, so a search for "supplemental" has to reach it —
       // the raw 'yyyy-MM' alone would never match the word the reader can see.
       columnHelper.accessor('periodYearMonth', {
-        header: 'Period',
+        header: t('payroll.runs.col.period'),
         size: 190,
         cell: (info) => periodCell(info.row.original),
         meta: { filterText: (v, r) =>
-          r.runType === 'Supplemental' ? `${v} Supplemental` : v },
+          [v, r.runType === 'Supplemental' ? t('payroll.runType.Supplemental') : '', r.payBasis === 'Full' ? t('payroll.basis.short.Full') : '']
+            .filter(Boolean).join(' ') },
       }),
       // Approved prints with a padlock glyph in front of it, so the dropdown offers the statuses
       // present and matches on the raw code behind them rather than on the decorated label.
       columnHelper.accessor('status', {
-        header: 'Status',
+        header: t('payroll.runs.col.status'),
         size: 130,
         cell: (info) => statusCell(info.getValue()),
-        meta: { filterOptions: optionsFrom(grid, (r) => r.status) },
+        meta: { filterOptions: optionsFrom(grid, (r) => r.status), filterText: (v) => t(`payroll.status.${String(v)}`, { defaultValue: String(v) }) },
       }),
-      columnHelper.accessor('payslipCount', { header: 'Payslips', size: 90 }),
+      columnHelper.accessor('payslipCount', { header: t('payroll.runs.col.payslips'), size: 90 }),
       columnHelper.accessor('totalNetPrimary', {
-        header: 'Total net (≈)',
+        header: t('payroll.runs.col.totalNet'),
         cell: (info) => <span>≈ {fmt(info.getValue())}</span>,
         meta: { filterText: fmt },
       }),
-      columnHelper.accessor('createdBy', { header: 'Created by', size: 130 }),
-      columnHelper.accessor('approvedBy', { header: 'Approved by', size: 130 }),
+      columnHelper.accessor('createdBy', { header: t('payroll.runs.col.createdBy'), size: 130 }),
+      columnHelper.accessor('approvedBy', { header: t('payroll.runs.col.approvedBy'), size: 130 }),
       // An unlocked run prints nothing here, so an empty cell is genuinely empty rather than a
       // formatted null — matching the printed value keeps that true.
       columnHelper.accessor('lockedAt', {
-        header: 'Locked',
+        header: t('payroll.runs.col.locked'),
         size: 150,
         // UTC on the wire with no zone: dateTime() reads it as UTC (QA3 WEB-11).
         cell: (info) => {
@@ -307,7 +320,7 @@ export default function PayrollRunsPage() {
       }),
     ],
     // `grid` only feeds the Status dropdown's option list.
-    [periodCell, statusCell, grid],
+    [periodCell, statusCell, grid, t],
   )
 
   const table = useReactTable({
@@ -336,11 +349,11 @@ export default function PayrollRunsPage() {
     <div>
       <div className="page-head">
         <div>
-          <h1 className="page-title">Payroll runs</h1>
-          <p className="page-subtitle">One run per month. Approved runs are locked for ever.</p>
+          <h1 className="page-title">{t('payroll.runs.title')}</h1>
+          <p className="page-subtitle">{t('payroll.runs.subtitle')}</p>
         </div>
         <div className="page-head-actions">
-          <ActionIcon variant="default" size="lg" aria-label="Refresh" onClick={refresh}>
+          <ActionIcon variant="default" size="lg" aria-label={t('common.refresh')} onClick={refresh}>
             <IconRefresh size={16} />
           </ActionIcon>
           {/* A period-close chore rather than a run: nothing schedules it, and skipping it leaves
@@ -352,12 +365,12 @@ export default function PayrollRunsPage() {
               leftSection={<IconClock size={16} />}
               onClick={() => setCloseOpen((v) => !v)}
             >
-              Post exit-permission leave
+              {t('payroll.runs.postExit')}
             </Button>
           )}
           {canRun && (
             <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating((v) => !v)}>
-              New payroll run
+              {t('payroll.runs.newRun')}
             </Button>
           )}
         </div>
@@ -365,15 +378,11 @@ export default function PayrollRunsPage() {
 
       {closeOpen && canPostExitLeave && (
         <div className="card" style={{ marginTop: 12 }}>
-          <div className="card-title">Post exit-permission leave</div>
-          <p className="hint" style={{ marginTop: 0 }}>
-            Exit permissions marked “convert to leave” are applied to the attendance day by the
-            nightly job, but the leave itself is only deducted here. Run this once the month's
-            permissions are settled — running it twice is safe and posts nothing the second time.
-          </p>
+          <div className="card-title">{t('payroll.runs.postExit')}</div>
+          <p className="hint" style={{ marginTop: 0 }}>{t('payroll.runs.postExitHint')}</p>
           <div className="form-grid">
             <div className="form-field">
-              <label className="form-label">Period</label>
+              <label className="form-label">{t('common.period')}</label>
               {/* Both period fields name the month being acted on, so neither is clearable —
                   the state stays 'yyyy-MM' and the API payload is unchanged. */}
               <MonthPickerInput
@@ -388,7 +397,7 @@ export default function PayrollRunsPage() {
               />
             </div>
             <div className="form-field">
-              <label className="form-label">Deduct from</label>
+              <label className="form-label">{t('payroll.runs.deductFrom')}</label>
               <Select
                 data={leaveTypes.map((lt) => ({ value: String(lt.leaveTypeId), label: lt.name }))}
                 value={closeLeaveTypeId != null ? String(closeLeaveTypeId) : null}
@@ -403,38 +412,56 @@ export default function PayrollRunsPage() {
               disabled={posting || !closePeriod || closeLeaveTypeId == null}
               onClick={() => void postExitLeave()}
             >
-              {posting ? 'Posting…' : 'Post leave usage'}
+              {posting ? t('payroll.runs.posting') : t('payroll.runs.postLeave')}
             </Button>
             <Button variant="subtle" disabled={posting} onClick={() => setCloseOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
           </div>
         </div>
       )}
 
-      <PageHelp>
-        A run freezes the exchange rate, builds one payslip per employee, and locks on
-        approval. Mistakes found after the lock become adjustments in the next period.
-      </PageHelp>
+      <PageHelp>{t('payroll.runs.help')}</PageHelp>
 
       {creating && (
         <div className="pr-create-panel">
           <div className="form-field">
-            <label className="form-label">Kind of run</label>
+            <label className="form-label">{t('payroll.runs.kind')}</label>
             <Radio.Group
               value={runType}
               onChange={(v) => setRunType((v as PayrollRunType) ?? 'Primary')}
             >
               <Group gap="lg">
                 {RUN_TYPES.map((rt) => (
-                  <Radio key={rt.value} value={rt.value} label={rt.text} disabled={saving} />
+                  <Radio key={rt.value} value={rt.value} label={t(rt.textKey)} disabled={saving} />
                 ))}
               </Group>
             </Radio.Group>
           </div>
+          {/* SCRIPT 128: the pay basis of a primary run - by attendance (as always) or full salary, with a reason */}
+          {runType === 'Primary' && canBasis && (
+            <div className="form-field">
+              <label className="form-label">{t('payroll.basis.title')}</label>
+              <Radio.Group value={payBasis} onChange={(v) => setPayBasis(v === 'Full' ? 'Full' : 'Attendance')}>
+                <Group gap="lg">
+                  <Radio value="Attendance" label={t('payroll.basis.Attendance')} disabled={saving} />
+                  <Radio value="Full" label={t('payroll.basis.Full')} disabled={saving} />
+                </Group>
+              </Radio.Group>
+              <div className="pr-muted" style={{ marginTop: 4 }}>
+                {t(payBasis === 'Full' ? 'payroll.basis.fullHint' : 'payroll.basis.attendanceHint')}
+              </div>
+              {/* each person can be set the other way once the payslips exist (their Basis cell on the run page) */}
+              <div className="pr-muted" style={{ marginTop: 4 }}>{t('payroll.runs.basisAfterGenerate')}</div>
+              {payBasis === 'Full' && (
+                <Textarea mt={6} label={t('payroll.basis.reason')} value={basisReason} minRows={2} autosize maxLength={400} disabled={saving}
+                  onChange={(e) => { const v = e.currentTarget.value; setBasisReason(v) }} />
+              )}
+            </div>
+          )}
           <div className="form-grid">
             <div className="form-field">
-              <label className="form-label">Period</label>
+              <label className="form-label">{t('common.period')}</label>
               <MonthPickerInput
                 valueFormat="MMMM YYYY"
                 leftSection={<IconCalendar size={14} />}
@@ -444,7 +471,7 @@ export default function PayrollRunsPage() {
               />
             </div>
             <div className="form-field">
-              <label className="form-label">Notes <span className="form-optional">(optional)</span></label>
+              <label className="form-label">{t('common.notes')} <span className="form-optional">{t('common.optional')}</span></label>
               <Textarea value={notes} minRows={1} disabled={saving}
                 onChange={(e) => setNotes(e.currentTarget.value)} />
             </div>
@@ -455,11 +482,7 @@ export default function PayrollRunsPage() {
               six counts reads as deliberate rather than as something that failed to load. */}
           {runType === 'Supplemental' && (
             <div className="pr-ready">
-              <div className="pr-ready-verdict">
-                Pays approved, unpaid adjustments for the period, and can be created at any time —
-                before, during or after the primary run. What it pays is never paid again: the
-                primary leaves those adjustments out.
-              </div>
+              <div className="pr-ready-verdict">{t('payroll.runs.supplementalHint')}</div>
             </div>
           )}
 
@@ -470,7 +493,7 @@ export default function PayrollRunsPage() {
                 const n = ready[it.key] as number
                 return (
                   <span key={it.key} className={n > 0 ? 'pr-ready-item pr-ready-item-bad' : 'pr-ready-item'}>
-                    {n > 0 ? <Link to={it.to(ready)}>{it.label}: {n}</Link> : <>{it.label}: 0</>}
+                    {n > 0 ? <Link to={it.to(ready)}>{t(`payroll.runs.ready.${it.key}`)}: {n}</Link> : <>{t(`payroll.runs.ready.${it.key}`)}: 0</>}
                   </span>
                 )
               })}
@@ -488,33 +511,34 @@ export default function PayrollRunsPage() {
                   }
                   title={
                     ready.unrosteredDaysBlock
-                      ? 'Each must be decided (added to the roster or dismissed) before the run.'
+                      ? t('payroll.runs.ready.unrosteredBlocks')
                       : ready.unrosteredBlocksFrom
-                        ? `Counted, not blocking this month. They block payroll from ${ready.unrosteredBlocksFrom}.`
-                        : 'Counted, never blocking (setting OffRosterBlocksPayrollFrom is empty).'
+                        ? t('payroll.runs.ready.unrosteredFrom', { month: ready.unrosteredBlocksFrom })
+                        : t('payroll.runs.ready.unrosteredNever')
                   }
                 >
                   {ready.undecidedUnrosteredDays > 0 ? (
                     <Link to={`/attendance/daily${periodQuery(ready)}`}>
-                      Days not on the roster{ready.unrosteredDaysBlock ? '' : ' (not blocking)'}:{' '}
+                      {t('payroll.runs.ready.unrostered')}{ready.unrosteredDaysBlock ? '' : ` ${t('payroll.runs.ready.notBlocking')}`}:{' '}
                       {ready.undecidedUnrosteredDays}
                     </Link>
                   ) : (
-                    <>Days not on the roster: 0</>
+                    <>{t('payroll.runs.ready.unrostered')}: 0</>
                   )}
                 </span>
               )}
               <div className="pr-ready-verdict">
-                {ready.isReady
-                  ? 'Attendance is ready — the run can be created.'
-                  : 'Attendance is not ready — every count above must reach zero first.'}
+                {ready.isReady ? t('payroll.runs.ready.verdictReady') : t('payroll.runs.ready.verdictNotReady')}
                 {/* A primary may be run on any day of its period (SQL 81): the counts cover the days
                     up to today, and the days still to come are paid as scheduled. Said only while
                     the period is still running, which is the only time it is true. */}
                 {ready.periodEnd.slice(0, 10) > beirutToday() && (
-                  <> The counts cover the days up to today; later days are paid as scheduled.</>
+                  <> {t('payroll.runs.ready.upToToday')}</>
                 )}
               </div>
+              {/* SCRIPT 128: on full salary attendance does not stop the run; by attendance, the way round it */}
+              {canBasis && payBasis === 'Full' && <div className="pr-muted">{t('payroll.basis.fullNoBlock')}</div>}
+              {canBasis && payBasis === 'Attendance' && !ready.isReady && <div className="pr-muted">{t('payroll.basis.createWorkaround')}</div>}
             </div>
           )}
 
@@ -523,10 +547,12 @@ export default function PayrollRunsPage() {
               and let through to the procedure, which owns its three refusals — a client-side
               pre-check would be a fourth opinion about rules it cannot see. */}
           <Button
-            disabled={saving || (runType === 'Primary' && (!ready || !ready.isReady))}
+            disabled={saving || (runType === 'Primary' && (payBasis === 'Full' && canBasis
+              ? basisReason.trim() === ''
+              : !ready || !ready.isReady))}
             onClick={() => void create()}
           >
-            {saving ? 'Creating…' : `Create ${runType === 'Supplemental' ? 'supplemental' : 'run'} for ${period}`}
+            {saving ? t('payroll.runs.creating') : t(runType === 'Supplemental' ? 'payroll.runs.createSupplemental' : 'payroll.runs.create', { period })}
           </Button>
         </div>
       )}
@@ -560,7 +586,7 @@ export default function PayrollRunsPage() {
                 <Table.Tr>
                   <Table.Td colSpan={columns.length}>
                     <div className="empty-hint" style={{ padding: 16 }}>
-                      {loading ? 'Loading…' : 'No payroll runs yet.'}
+                      {loading ? t('payroll.run.loading') : t('payroll.runs.empty')}
                     </div>
                   </Table.Td>
                 </Table.Tr>
@@ -585,7 +611,7 @@ export default function PayrollRunsPage() {
 
         <Group justify="space-between" p="xs">
           <span className="hint" style={{ margin: 0 }}>
-            {total === 0 ? 0 : pageIndex * pageSize + 1}–{Math.min((pageIndex + 1) * pageSize, total)} of {total}
+            {t('common.pageInfo', { from: total === 0 ? 0 : pageIndex * pageSize + 1, to: Math.min((pageIndex + 1) * pageSize, total), total })}
           </span>
           <Group gap="xs">
             <Select

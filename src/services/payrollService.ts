@@ -5,7 +5,8 @@ import type { PayslipShortDays,
   PayrollAdjustment, PayrollAdjustmentBulkRequest, PayrollAdjustmentBulkResult, PayrollComponentType,
   PayrollRunApproveRequest, PayrollRunCreateRequest, PayrollRunDetail, PayrollRunListItem, PayrollRunStaleness,
   PayslipDetail, PayslipLineLookup, PayslipRow, SalaryAdvance, StatutoryReportRow, TaxBracket,
-  TaxBracketUpsertRequest,
+  TaxBracketUpsertRequest, PayBasis, PayrollChangeResult, PayrollRunChanges, PayslipChanges, PayslipLineAddRequest,
+  PayslipLineEditRequest,
 } from '../types/payroll'
 
 /**
@@ -52,6 +53,23 @@ export const payrollRunsService = {
   /** The NSSF/tax sheet for a run. Figures are in the run's primary currency — say so when shown. */
   statutoryReport: (id: number) =>
     apiRequest<StatutoryReportRow[]>(`/api/payroll/runs/${id}/statutory-report`),
+
+  /* ── script 128: the pay basis, and everything changed by hand ── */
+  /** The run paid by attendance or on full salary (PAYROLL_BASIS_SET), regenerated straight after when the caller may. */
+  setBasis: (id: number, payBasis: PayBasis, reason: string) =>
+    apiRequest<PayrollChangeResult>(`/api/payroll/runs/${id}/basis`, {
+      method: 'PUT', body: JSON.stringify({ payBasis, reason }),
+    }),
+  /** One person paid the other way; null = back to the run's basis. */
+  setEmployeeBasis: (id: number, employeeId: number, basis: PayBasis | null, reason: string) =>
+    apiRequest<PayrollChangeResult>(`/api/payroll/runs/${id}/employees/${employeeId}/basis`, {
+      method: 'PUT', body: JSON.stringify({ basis, reason }),
+    }),
+  /** Everything changed by hand in the run. Its run.generatedAt is what the Approve dialog sends back. */
+  changes: (id: number) => apiRequest<PayrollRunChanges>(`/api/payroll/runs/${id}/changes`),
+  /** A person's payslip in a run as it is now (every generation renumbers the payslips). */
+  findPayslip: (runId: number, employeeId: number) =>
+    apiRequest<{ payslipId: number; generatedAt: string | null }>(`/api/payroll/runs/${runId}/employees/${employeeId}/payslip`),
 }
 
 export const payslipsService = {
@@ -85,6 +103,23 @@ export const payslipsService = {
     apiRequest<{ paidAt: string }>(`/api/payroll/payslips/${id}/payment`, {
       method: 'POST', body: JSON.stringify(body),
     }),
+
+  /* ── script 128: payslip lines edited by hand (PAYROLL_LINE_EDIT). A line is named by its stable key and the
+     figure the editor saw, never by its id: every save regenerates the run and renumbers every line. ── */
+  editLine: (runId: number, employeeId: number, body: PayslipLineEditRequest) =>
+    apiRequest<PayrollChangeResult>(`/api/payroll/runs/${runId}/employees/${employeeId}/lines`, {
+      method: 'PUT', body: JSON.stringify(body),
+    }),
+  addLine: (runId: number, employeeId: number, body: PayslipLineAddRequest) =>
+    apiRequest<PayrollChangeResult>(`/api/payroll/runs/${runId}/employees/${employeeId}/lines`, {
+      method: 'POST', body: JSON.stringify(body),
+    }),
+  revertEdit: (lineEditId: number, reason: string) =>
+    apiRequest<PayrollChangeResult>(`/api/payroll/line-edits/${lineEditId}/revert`, {
+      method: 'POST', body: JSON.stringify({ reason }),
+    }),
+  /** The payslip's changes with their reasons — PAYROLL_VIEW; the employee never calls it. */
+  changes: (id: number) => apiRequest<PayslipChanges>(`/api/payroll/payslips/${id}/changes`),
 }
 
 export const advancesService = {
