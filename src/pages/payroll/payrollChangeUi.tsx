@@ -52,6 +52,8 @@ export function payrollText(text: string | null | undefined, t: TFunction): stri
  */
 export function showChangeResult(result: PayrollChangeResult, t: TFunction) {
   if (result.regenerated) notifications.show({ message: t('payroll.edit.saved'), color: 'green', autoClose: 3500 })
+  // script 130: a basis set before the first Generate - nothing to regenerate, nothing out of date
+  else if (result.notGeneratedYet) notifications.show({ message: t('payroll.edit.savedNotGenerated'), color: 'blue', autoClose: 5000 })
   else
     notifications.show({
       message: t('payroll.edit.savedNotRegenerated', { error: payrollText(result.regenerateError, t) }),

@@ -899,6 +899,8 @@ export interface PayrollChangeResult {
   regenerated: boolean
   /** Why the run was not regenerated (Generate's own sentence); null when it was. */
   regenerateError: string | null
+  /** Script 130: the run had never been generated, so nothing was (a basis set before the first Generate). */
+  notGeneratedYet?: boolean
   generatedAt: string | null
 }
 
@@ -949,6 +951,8 @@ export interface PayrollRunPerson {
   undecidedUnrosteredDays: number
   unrosteredDaysBlock: boolean
   isReady: boolean
+  /** The row pays the person reading (no change of it unless they hold every permission, as on the payslips). */
+  isViewerOwn?: boolean
 }
 
 export interface PayrollRunPeople {

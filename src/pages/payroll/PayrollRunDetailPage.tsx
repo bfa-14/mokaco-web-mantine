@@ -23,6 +23,7 @@ import {
 } from './payrollRunRules'
 import { approveState, basisKey, canSetBasis, ownChangeBlocked, payslipHref, peopleSetOtherwise, summarizeChanges } from './payrollEdits'
 import { BasisModal, iso, payrollError, readinessCountsText, RunChangesList, showChangeResult, useIsPhone } from './payrollChangeUi'
+import { payslipNotes, payslipWarning } from './payrollServerWords'
 import './payroll.css'
 
 const EMPTY_SLIPS: PayslipRow[] = []
@@ -148,12 +149,11 @@ export default function PayrollRunDetailPage() {
     [refresh, tr],
   )
 
-  const gridData = useMemo(
-    () => (warningsOnly ? slips.filter((s) => s.notes && s.notes.trim() !== '') : slips),
-    [slips, warningsOnly],
-  )
-  /** The payslips that carry a warning (a negative net, no basic salary...), named in the Approve dialog. */
-  const warned = useMemo(() => slips.filter((s) => s.notes && s.notes.trim() !== ''), [slips])
+  /** The payslips that carry a warning (a negative net, no basic salary...), named in the Approve dialog. Not the live
+   *  supplemental generator's "Off-cycle payment" note: it is on every payslip of such a run and warns of nothing (the
+   *  run says it once, payroll.run.noStatutory). */
+  const warned = useMemo(() => slips.filter((s) => payslipWarning(s.notes) != null), [slips])
+  const gridData = useMemo(() => (warningsOnly ? warned : slips), [slips, warned, warningsOnly])
 
   /* ── WHAT CHANGED SINCE THE RUN WAS GENERATED (QA3 PAY-5 / REL-3) ───────────────────────────
    *
@@ -296,8 +296,8 @@ export default function PayrollRunDetailPage() {
         header: '⚠',
         size: 44,
         cell: (c) => {
-          const n = c.row.original.notes
-          return n && n.trim() !== '' ? <span title={n}>⚠</span> : null
+          const n = payslipNotes(c.row.original.notes, tr).warning
+          return n ? <span title={n}>⚠</span> : null
         },
       }),
       // An UNPAID payslip prints a dash whatever paymentMethod holds, so the match has to be on
@@ -448,9 +448,9 @@ export default function PayrollRunDetailPage() {
           {h.runType === 'Supplemental' && (
             <div className="pr-muted">{tr('payroll.run.noStatutory')}</div>
           )}
-          {t.payslipsWithWarnings > 0 && (
+          {warned.length > 0 && (
             <button className="pr-warn-link" onClick={() => setWarningsOnly((v) => !v)}>
-              {tr('payroll.run.warnings', { count: t.payslipsWithWarnings })} — {warningsOnly ? tr('payroll.run.showAll') : tr('payroll.run.showOnly')}
+              {tr('payroll.run.warnings', { count: warned.length })} — {warningsOnly ? tr('payroll.run.showAll') : tr('payroll.run.showOnly')}
             </button>
           )}
         </div>
@@ -582,6 +582,8 @@ export default function PayrollRunDetailPage() {
           <ul className="pr-people">
             {people.map((p) => {
               const own = p.isOwn ? basisKey(p.basis) : null
+              /* one's own row, as in the Basis column: only the Owner and the Admin change it, with the red note (O1) */
+              const ownBlocked = ownChangeBlocked(p.isViewerOwn, viewerFull || Boolean(user?.fullAccess))
               const chip = (
                 <span className={basisKey(p.basis) === 'Full' ? 'pr-chip pr-chip-full' : 'pr-chip'} title={p.ownReason ?? undefined}>
                   {tr(`payroll.basis.short.${basisKey(p.basis)}`)}{p.isOwn ? ' •' : ''}
@@ -589,11 +591,14 @@ export default function PayrollRunDetailPage() {
               )
               return (
                 <li key={p.employeeId} className="pr-person">
-                  <div className="pr-person-name"><bdi>{p.employeeName}</bdi>{p.branchName && <span className="pr-muted"> · <bdi>{p.branchName}</bdi></span>}</div>
+                  <div className="pr-person-name">
+                    <bdi>{p.employeeName}</bdi>{p.branchName && <span className="pr-muted"> · <bdi>{p.branchName}</bdi></span>}
+                    {mayBasis && ownBlocked && <div className="pr-muted">{tr('payroll.people.ownBlocked')}</div>}
+                  </div>
                   <div className="pr-person-basis">
-                    {mayBasis ? (
+                    {mayBasis && !ownBlocked ? (
                       <button type="button" className="pr-link-button pr-cell-button" aria-label={tr('payroll.basis.change')}
-                        onClick={() => setBasisFor({ person: { employeeId: p.employeeId, name: p.employeeName, own } })}>
+                        onClick={() => setBasisFor({ person: { employeeId: p.employeeId, name: p.employeeName, own }, ownPay: Boolean(p.isViewerOwn) })}>
                         {chip}
                       </button>
                     ) : chip}
@@ -762,7 +767,7 @@ export default function PayrollRunDetailPage() {
           <div className="pr-red-note">
             <b>{tr('payroll.approve.warnings', { count: warned.length })}</b>
             <ul className="pr-approve-warnings">
-              {warned.map((s) => <li key={s.payslipId}><bdi>{s.employeeName}</bdi>: <bdi>{s.notes}</bdi></li>)}
+              {warned.map((s) => <li key={s.payslipId}><bdi>{s.employeeName}</bdi>: <bdi>{payslipNotes(s.notes, tr).warning}</bdi></li>)}
             </ul>
           </div>
         )}

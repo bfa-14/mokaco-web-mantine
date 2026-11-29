@@ -11,7 +11,12 @@ import assert from 'node:assert/strict'
 import {
   addLineTypeGroups, approveState, laterThan, notReadyAfterChange, notReadyCounts, payslipHref, peopleSetOtherwise,
 } from '../src/pages/payroll/payrollEdits.ts'
-import { payrollServerText, payslipLineNote, sisProblemsText } from '../src/pages/payroll/payrollServerWords.ts'
+import {
+  OFF_CYCLE_NOTE, payrollServerText, payslipLineNote, payslipNotes, payslipWarning, sisProblemsText,
+} from '../src/pages/payroll/payrollServerWords.ts'
+import i18next from 'i18next'
+import en from '../src/i18n/en.json' with { type: 'json' }
+import ar from '../src/i18n/ar.json' with { type: 'json' }
 import type { PayrollComponentType, PayrollRunPerson } from '../src/types/payroll.ts'
 
 /** A stand-in for i18next: "key{json}" so every value that reached the sentence is visible. */
@@ -51,6 +56,50 @@ test('a run out of date, at Approve and at Send to review, names each person and
   assert.equal(payrollServerText('This run is out of date: what 1 payslip(s) were computed from changed after it was generated (X: Weather). Regenerate the run, check it, then approve it.', t), null)
 })
 
+test('a long list of people out of date: Send to review\'s "and N more", Approve\'s cut at 900 characters', () => {
+  const entries = Array.from({ length: 40 }, (_, i) => `Employee Number ${String(i + 1).padStart(2, '0')}: Roster`)
+  const one = (i: number) => `${ISO(`Employee Number ${String(i + 1).padStart(2, '0')}`)}: payroll.run.source.Roster`
+  // 130's send to review: ten people, then "and 30 more"
+  const review = `This run is out of date: what 40 payslip(s) were computed from changed after it was generated (${entries.slice(0, 10).join('; ')} and 30 more). Regenerate the run, check it, then send it to review.`
+  assert.equal(payrollServerText(review, t), `payroll.server.staleReview${JSON.stringify({
+    count: 40, what: `payroll.server.andMore${JSON.stringify({ list: Array.from({ length: 10 }, (_, i) => one(i)).join('payroll.server.peopleJoin'), count: 30 })}` })}`)
+  // Approve cuts at 900 characters, here inside the 33rd entry: 32 shown, 8 more
+  const cut = entries.join('; ').slice(0, 900)
+  assert.match(cut, /Employee Number 32: Roster; Empl$/)
+  const approve = `This run is out of date: what 40 payslip(s) were computed from changed after it was generated (${cut}). Regenerate the run, check it, then approve it.`
+  assert.equal(payrollServerText(approve, t), `payroll.server.staleApprove${JSON.stringify({
+    count: 40, what: `payroll.server.andMore${JSON.stringify({ list: Array.from({ length: 32 }, (_, i) => one(i)).join('payroll.server.peopleJoin'), count: 8 })}` })}`)
+  // a short list is never cut
+  assert.equal(payrollServerText('This run is out of date: what 1 payslip(s) were computed from changed after it was generated (A: Roster). Regenerate the run, check it, then approve it.', t),
+    `payroll.server.staleApprove${JSON.stringify({ count: 1, what: `${ISO('A')}: payroll.run.source.Roster` })}`)
+})
+
+test('production\'s own send-to-review refusals are translated, the live server\'s words and the stand-in\'s', () => {
+  assert.equal(payrollServerText('Payroll runs are prepared and submitted for review by HR.', t), 'payroll.server.reviewRole')
+  assert.equal(payrollServerText('Only a draft goes to review.', t), 'payroll.server.reviewNotDraft')
+  assert.equal(payrollServerText('A run is sent to review from Draft - this one is not a draft any more.', t), 'payroll.server.reviewNotDraft')
+  assert.equal(payrollServerText('Generate the payslips before sending the run to review.', t), 'payroll.server.reviewNotGenerated')
+  assert.equal(payrollServerText('Nothing has been generated - generate the run before sending it to review.', t), 'payroll.server.reviewNotGenerated')
+})
+
+test('"and N more" and the new notes read in both languages through the app\'s own i18next, the full-salary header too', async () => {
+  const i18n = i18next.createInstance()
+  await i18n.init({ resources: { en: { translation: en }, ar: { translation: ar } }, lng: 'en', fallbackLng: 'en', interpolation: { escapeValue: false } })
+  const enT = i18n.getFixedT('en')
+  const arT = i18n.getFixedT('ar')
+  assert.equal(enT('payroll.server.andMore', { list: 'A', count: 3 }), 'A and 3 more')
+  for (const count of [1, 2, 3, 11, 100]) {
+    const arabic = arT('payroll.server.andMore', { list: 'A', count })
+    assert.ok(arabic.startsWith('A و') && /[؀-ۿ]/.test(arabic), `${count}: ${arabic}`)
+  }
+  for (const key of ['payroll.slipNote.offCycle', 'payroll.slipNote.negativeNet', 'payroll.note.unpaidDays', 'payroll.note.tips',
+    'payroll.server.reviewRole', 'payroll.edit.savedNotGenerated', 'payroll.people.ownBlocked'])
+    assert.ok(/[؀-ۿ]/.test(arT(key, { days: '2', date: 'x' })), key)
+  // the Arabic header of a full-salary payslip names what was not deducted (the deductions table is right below it)
+  assert.match(arT('payroll.slip.attNotDeducted'), /الحضور/)
+  assert.doesNotMatch(arT('payroll.slip.attNotDeducted'), /لم يُخصم شيء/)
+})
+
 test('the snapshot refusal says only that the run was regenerated, in 128\'s words and in 130\'s', () => {
   assert.equal(payrollServerText('The run was regenerated after you opened it - a line was edited or a pay basis changed. Open it again, check it, then approve.', t), 'payroll.server.regeneratedSinceOpened')
   assert.equal(payrollServerText('The run was regenerated after you opened it. Open it again, check it, then approve.', t), 'payroll.server.regeneratedSinceOpened')
@@ -73,7 +122,36 @@ test('the statutory and advance line notes are translated, the employee\'s print
     `payroll.note.remainingAbove${JSON.stringify({ above: ISO('100.00') })}`)
   assert.equal(payslipLineNote('Instalment of 200.00 capped at the net: 50.00 carried to the next run. Remaining after this: 450.00', t),
     `payroll.note.instalmentCapped${JSON.stringify({ wanted: ISO('200.00'), carried: ISO('50.00'), amount: ISO('450.00') })}`)
+  assert.equal(payslipLineNote('Other dues on separation', t), null)
+})
+
+test('the attendance, salary and tips notes of the generator are translated too (the employee prints them)', () => {
+  assert.equal(payslipLineNote('2.00 unpaid day(s)', t), `payroll.note.unpaidDays${JSON.stringify({ days: ISO('2.00') })}`)
+  assert.equal(payslipLineNote('Sick pay tiers: 1.5 day(s) unpaid portion', t), `payroll.note.sickTiers${JSON.stringify({ days: ISO('1.5') })}`)
+  assert.equal(payslipLineNote('2 day(s) short across 3 date(s)', t), `payroll.note.shortDays${JSON.stringify({ days: ISO('2'), dates: 3 })}`)
+  assert.equal(payslipLineNote('Prorated 15/31 of the month (0.48): 2026-08-01 to 2026-08-15', t),
+    `payroll.note.prorated${JSON.stringify({ covered: ISO('15'), days: ISO('31'), share: ISO('0.48'), from: ISO('2026-08-01'), to: ISO('2026-08-15') })}`)
+  assert.equal(payslipLineNote('Tips of 2026-11-14', t), `payroll.note.tips${JSON.stringify({ date: ISO('2026-11-14') })}`)
+  // a deduction the generator cut to the basic keeps its own note, then says so
+  assert.equal(payslipLineNote("2.00 unpaid day(s) - capped: the month's unpaid deductions never exceed the basic paid for it", t),
+    `payroll.note.unpaidDays${JSON.stringify({ days: ISO('2.00') })}payroll.note.capped`)
+  assert.equal(payslipLineNote("Something - capped: the month's unpaid deductions never exceed the basic paid for it", t), null)
   assert.equal(payslipLineNote('Prorated 15/31 of the month: 2026-08-01 to 2026-08-15', t), null)
+})
+
+test('the live supplemental generator\'s off-cycle note is no warning; the warnings are translated, unknown ones kept', () => {
+  assert.equal(payslipWarning(OFF_CYCLE_NOTE), null)
+  assert.deepEqual(payslipNotes(OFF_CYCLE_NOTE, t), { warning: null, info: 'payroll.slipNote.offCycle' })
+  assert.deepEqual(payslipNotes('NEGATIVE NET - review deductions.', t), { warning: 'payroll.slipNote.negativeNet', info: null })
+  assert.deepEqual(payslipNotes('Settlement only: left on 2026-11-10. NEGATIVE NET - review deductions.', t),
+    { warning: `payroll.slipNote.settlementOnly${JSON.stringify({ date: ISO('2026-11-10') })} payroll.slipNote.negativeNet`, info: null })
+  assert.deepEqual(payslipNotes('NO BASIC SALARY ON FILE. THE SAME SALARY COMPONENT RUNS IN TWO CURRENCIES OVER THE SAME DAYS - check the salary tab.', t),
+    { warning: 'payroll.slipNote.noBasic payroll.slipNote.twoCurrencies', info: null })
+  // a note the page does not know stays as the server wrote it, and still warns
+  assert.deepEqual(payslipNotes('NEGATIVE NET - review deductions. Something new.', t), { warning: 'payroll.slipNote.negativeNet Something new.', info: null })
+  assert.equal(payslipWarning('Something new.'), 'Something new.')
+  assert.deepEqual(payslipNotes(null, t), { warning: null, info: null })
+  assert.deepEqual(payslipNotes('  ', t), { warning: null, info: null })
 })
 
 test('the SIS card\'s branch sentences, alone or joined in a failed attempt, are translated; anything else is not', () => {

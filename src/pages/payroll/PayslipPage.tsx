@@ -21,7 +21,7 @@ import type { LineEditTarget } from './payrollChangeUi'
 import {
   AddLineModal, BasisModal, effectText, FirstChange, iso, LineEditModal, money, payrollError, PutBackModal, showChangeResult,
 } from './payrollChangeUi'
-import { payslipLineNote } from './payrollServerWords'
+import { payslipLineNote, payslipNotes } from './payrollServerWords'
 import { isShortDaysLine, listDiffersFromLine } from './payslipShortDays'
 import { formatDayLabel, formatMinutes, formatTime, statusText } from '../attendance/attendanceFormat'
 import { fmtLocalDate } from '../hr/hrFormat'
@@ -321,6 +321,7 @@ export default function PayslipPage() {
 
   const basisNote = payslipBasisNote(p.payBasis, p.runBasis)
   const fullPay = p.payBasis === 'Full'
+  const slipNotes = payslipNotes(p.notes, t)
   return (
     <div className="pr-payslip">
       <div className="page-head no-print">
@@ -375,7 +376,8 @@ export default function PayslipPage() {
           </div>
           <div className="pr-doc-period">
             <div>{t('payroll.slip.docTitle', { period: p.periodYearMonth })}</div>
-            {p.lockedAt && <div className="pr-muted">{t('payroll.slip.approvedLocked', { date: iso(fmtLocalDate(p.lockedAt)) })}</div>}
+            {/* the app's day-first date in every language (29/11/2026), never the browser's US order */}
+            {p.lockedAt && <div className="pr-muted">{t('payroll.slip.approvedLocked', { date: iso(fmtLocalDate(p.lockedAt, 'en-GB')) })}</div>}
           </div>
         </div>
 
@@ -390,9 +392,10 @@ export default function PayslipPage() {
         </div>
         {/* SCRIPT 128: the one neutral sentence about the pay basis - everyone reads it, it prints, never a reason */}
         {basisNote && <div className="pr-basis-note">{t(`payroll.basis.${basisNote}`)}</div>}
-        {p.notes && p.notes.trim() !== '' && (
-          <div className="wf-balance-warn">⚠ {p.notes}</div>
-        )}
+        {/* script 130: the payslip's notes in the page's language - the off-cycle note of a supplemental plainly (it is on
+            every payslip of such a run), a warning with ⚠ */}
+        {slipNotes.info && <div className="pr-basis-note">{slipNotes.info}</div>}
+        {slipNotes.warning && <div className="wf-balance-warn">⚠ <bdi>{slipNotes.warning}</bdi></div>}
 
         {CATEGORY_ORDER.map((cat) => {
           const rows = lines.filter((l) => l.category === cat)

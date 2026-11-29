@@ -103,8 +103,8 @@ export default function MyPayslipsPage() {
                                 method: p.paymentMethod === 'Cash' || p.paymentMethod === 'Bank'
                                   ? t(`payroll.mine.method.${p.paymentMethod}`)
                                   : (p.paymentMethod ?? ''),
-                                // UTC from the API: the LOCAL date it fell on (23:30 UTC is tomorrow in Beirut).
-                                date: fmtLocalDate(p.paidAt),
+                                // UTC from the API: the LOCAL date it fell on (23:30 UTC is tomorrow in Beirut), day first.
+                                date: fmtLocalDate(p.paidAt, 'en-GB'),
                               })
                             : t('payroll.mine.notPaid')}
                         </Table.Td>
