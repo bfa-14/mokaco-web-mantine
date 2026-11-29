@@ -44,7 +44,7 @@ import { TodayBoard } from './TodayBoard'
 import { MissingPunchDialog } from './MissingPunchDialog'
 import { ReportDayDialog } from './DayReports'
 import { missingSide } from './missingPunch'
-import { applyQuickFilters, hhmmOf, periodShortcut, QUICK_FILTERS, quickFilterCounts, toCsv } from './dailyFilters'
+import { applyQuickFilters, dailyReads, hhmmOf, periodShortcut, QUICK_FILTERS, quickFilterCounts, toCsv } from './dailyFilters'
 import type { QuickFilter } from './dailyFilters'
 import { DayPairsPanel } from './DayPairsPanel'
 import type { PairsState } from './DayPairsPanel'
@@ -1390,7 +1390,8 @@ export default function DailyAttendancePage() {
 
 
   const navigate = useNavigate()
-  const [employeeId, setEmployeeId] = useState<number | null>(null)
+  /* A link can open one person's days (?employeeId=, the roster rebuild's days to check); the picker changes it from there. */
+  const [employeeId, setEmployeeId] = useState<number | null>(() => Number(searchParams.get('employeeId')) || null)
   const [branchId, setBranchId] = useState<number | null>(null)
   /* Which question the page is answering: who is here today, the processor's days, or the machines'
      raw punches. A phone opens on Today (the question a manager on the floor has); a link can ask for a
@@ -1545,23 +1546,17 @@ export default function DailyAttendancePage() {
   }, [])
 
   const load = useCallback(async () => {
+    const reads = dailyReads(from, to, employeeId, branchId)
     loadShifts(from, to, employeeId, branchId)
     const offRoster = attendanceService
-      .getUnrosteredDays(from, to, { branchId, employeeId })
+      .getUnrosteredDays(from, to, reads.offRoster)
       .then((list) => {
         setUnrostered(list)
         setUnrosteredError(null)
       })
       .catch((err) => setUnrosteredError(getErrorMessage(err)))
     try {
-      setRows(
-        await attendanceService.get(
-          from,
-          to,
-          employeeId ?? undefined,
-          branchId ?? undefined,
-        ),
-      )
+      setRows(await attendanceService.get(...reads.days))
       setError(null)
     } catch (err) {
       setError(getErrorMessage(err))
@@ -1575,10 +1570,12 @@ export default function DailyAttendancePage() {
   useEffect(() => {
     let cancelled = false
     async function initialLoad() {
-      loadShifts(from, to, null, null)
+      // The person a link named (?employeeId=) is read with the rest: the picker shows them, so the rows are theirs.
+      const reads = dailyReads(from, to, employeeId, null)
+      loadShifts(from, to, employeeId, null)
       // Beside the days, not inside their try: the page opens even if this read fails.
       attendanceService
-        .getUnrosteredDays(from, to)
+        .getUnrosteredDays(from, to, reads.offRoster)
         .then((list) => {
           if (!cancelled) {
             setUnrostered(list)
@@ -1591,7 +1588,7 @@ export default function DailyAttendancePage() {
       try {
         // The employee and branch filters are part of the page, so they load with the data.
         const [records, employeeList, branchList] = await Promise.all([
-          attendanceService.get(from, to),
+          attendanceService.get(...reads.days),
           employeesService.getAll().catch(() => [] as EmployeeListItem[]),
           branchesService.getAll().catch(() => [] as Branch[]),
         ])

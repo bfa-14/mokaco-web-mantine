@@ -140,7 +140,7 @@ export default function EmployeeProfilePage() {
         </div>
         <div className="profile-head-side">
           <span className={terminated ? 'badge badge--off' : 'badge badge--on'}>
-            {terminated ? 'Terminated' : 'Active'}
+            {terminated ? t('hr.employees.terminated') : t('hr.employees.active')}
           </span>
           {profile.isExempt && (
             <span className="badge badge--muted" title={t('hr.exempt.label')}>

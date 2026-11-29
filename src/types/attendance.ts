@@ -562,6 +562,8 @@ export interface RosterBulkResult {
   employeesProcessed: number
   /** QA3 (ROS-13): the days actually written. Absent from an older API. */
   rowsInserted?: number
+  /** Script 124: people of the list set to "No salary, attendance or roster" (no roster: skipped). Absent from an older API. */
+  skippedNoRoster?: number
 }
 
 /* ── Processed attendance ── */
@@ -1585,6 +1587,11 @@ export interface MyAttendance {
   /** 'yyyy-MM' */
   month: string
   today: string
+  /**
+   * Set to "No salary, attendance or roster" (script 124): no attendance and no roster at all, the lists are empty and
+   * the page says so in one line (no "Something wrong?", no next days). Absent from an older API: false.
+   */
+  isExempt?: boolean
   todayPunches: MyPunch[]
   nextDays: MyAttendanceDay[]
   days: MyAttendanceDay[]

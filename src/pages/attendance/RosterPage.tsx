@@ -1049,12 +1049,16 @@ export default function RosterPage() {
       notifications.show({
         // QA3 (ROS-13): the days actually written, when the API says (an older one counted only the people)
         message:
-          outcome.rowsInserted != null
+          (outcome.rowsInserted != null
             ? t('attendance.roster.generate.bulkDone', {
                 employees: outcome.employeesProcessed,
                 count: outcome.rowsInserted,
               })
-            : t('attendance.rosterPage.generate.employeesRostered', { count: outcome.employeesProcessed }),
+            : t('attendance.rosterPage.generate.employeesRostered', { count: outcome.employeesProcessed })) +
+          // Script 124: somebody set to "No salary, attendance or roster" has no roster and is skipped, said so
+          ((outcome.skippedNoRoster ?? 0) > 0
+            ? ` ${t('attendance.roster.generate.bulkSkipped', { count: outcome.skippedNoRoster })}`
+            : ''),
         color: 'green',
         autoClose: 3500,
       })

@@ -34,6 +34,7 @@ import { DeviceQuarantineList } from './AnomalyExtraLists'
 import { NotOnRosterSection } from './NotOnRosterPanel'
 import { DayReportsQueue } from './DayReports'
 import { currentPeriod, formatDate, formatMinutes, formatTime, periodLabel, periodRange } from './attendanceFormat'
+import { loneSide, loneSwapped, prefillTime } from './missingPunch'
 
 /* ── words ── */
 
@@ -65,12 +66,13 @@ function formatWhen(value: string | null): string {
 
 /**
  * Which punch a "Correct time" replaces. The API stores it on that side: a late arrival corrects
- * the In, an early departure the Out, a missing punch whichever side is missing.
+ * the In, an early departure the Out, a missing punch whichever side is missing - read from the one punch
+ * and the shift (a night whose IN is missing has its one punch, the next morning's, stored as the IN).
  */
 function correctedSide(row: AttendanceAnomaly): 'in' | 'out' {
   if (row.type === 'LateArrival') return 'in'
   if (row.type === 'EarlyDeparture') return 'out'
-  return row.punchIn == null ? 'in' : 'out'
+  return loneSide(row) ?? (row.punchIn == null ? 'in' : 'out')
 }
 
 /* ── small cells ── */
@@ -572,7 +574,11 @@ export default function AnomaliesPage() {
     setTarget(next)
     setNote('')
     setCorrectedTime(
-      side === 'in' ? (row.punchIn ?? row.shiftStart) : (row.punchOut ?? row.shiftEnd),
+      row.type === 'MissingPunch'
+        ? prefillTime(row, side)
+        : side === 'in'
+          ? (row.punchIn ?? row.shiftStart)
+          : (row.punchOut ?? row.shiftEnd),
     )
     setDialogError(null)
   }, [])
@@ -946,6 +952,13 @@ export default function AnomaliesPage() {
                 {target.mode === 'Correct' &&
                   t(side === 'in' ? 'attendance.anomalies.dialog.correctEffectIn' : 'attendance.anomalies.dialog.correctEffectOut')}
               </p>
+              {target.mode === 'Correct' && target.row.type === 'MissingPunch' && loneSwapped(target.row) && (
+                <p className="hint" style={{ marginTop: 6, marginBottom: 0 }}>
+                  {t(side === 'in' ? 'attendance.missingPunch.loneIsOut' : 'attendance.missingPunch.loneIsIn', {
+                    time: formatTime(target.row.punchIn ?? target.row.punchOut),
+                  })}
+                </p>
+              )}
             </div>
 
             {/* Re-ruling is allowed between Excused and Deducted; say that a ruling is being

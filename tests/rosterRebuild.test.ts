@@ -5,22 +5,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  OTHER,
   REST,
   approvedAndChanging,
   blockingRequests,
+  branchShifts,
   changesWith,
+  choicesMayExplain,
   choicesToSend,
   clock,
+  commitErrorKey,
   countsOf,
+  dailyAttendanceLink,
   dayKey,
+  dayPickedForNight,
   daysOf,
   defaultRebuildMonth,
   nightPicked,
+  noPunchAllMonth,
+  noPunchPeople,
   notRebuiltFrom,
   pickOf,
   plannedOf,
+  punchOnLaterDay,
   rebuildMonths,
+  restPickedWithPunch,
   shiftChoices,
+  shiftListToCheck,
   visibleDays,
 } from '../src/pages/attendance/rosterRebuild.ts'
 import type { RosterRebuildDay, RosterRebuildShift } from '../src/types/rosterRebuild.ts'
@@ -133,6 +144,55 @@ test('the picker offers the branch\'s shifts, and the proposal when it is not on
   assert.deepEqual(shiftChoices(shifts, 1, null).map((s) => s.shiftId), [1])
 })
 
+test('the picker offers the branch\'s shifts first, then every other active shift (any may be chosen)', () => {
+  const shifts: RosterRebuildShift[] = [
+    { branchId: 1, shiftId: 1, name: 'Morning', startTime: '08:00:00', endTime: '16:00:00', crossesMidnight: false, source: 'Roster' },
+    { branchId: 1, shiftId: 3, name: 'Night', startTime: '22:00:00', endTime: '06:00:00', crossesMidnight: true, source: 'Punches' },
+    { branchId: 1, shiftId: 2, name: 'Evening', startTime: '15:00:00', endTime: '23:00:00', crossesMidnight: false, source: OTHER },
+    { branchId: 2, shiftId: 2, name: 'Evening', startTime: '15:00:00', endTime: '23:00:00', crossesMidnight: false, source: 'Staffing' },
+  ]
+  assert.deepEqual(branchShifts(shifts, 1).map((s) => s.shiftId), [1, 3])
+  assert.deepEqual(shiftChoices(shifts, 1, 1).map((s) => [s.shiftId, s.source]), [[1, 'Roster'], [3, 'Punches'], [2, OTHER]])
+  // a shift that is not the branch's, picked for a one-punch day, is a night like any other
+  const nightDay = day({ workDate: '2026-11-10', punchCount: 1, newShiftId: 1, reason: 'OnePunch', needsConfirm: true })
+  assert.equal(nightPicked(nightDay, { [dayKey(nightDay)]: '3' }, shifts), true)
+})
+
+test('a branch whose shifts are not all its staffing requirements has its list named for checking', () => {
+  const staffing: RosterRebuildShift[] = [
+    { branchId: 1, shiftId: 1, name: 'Morning', startTime: '08:00:00', endTime: '16:00:00', crossesMidnight: false, source: 'Staffing' },
+    { branchId: 1, shiftId: 2, name: 'Evening', startTime: '15:00:00', endTime: '23:00:00', crossesMidnight: false, source: OTHER },
+  ]
+  const fromRoster: RosterRebuildShift[] = [
+    { branchId: 1, shiftId: 1, name: 'Morning', startTime: '08:00:00', endTime: '16:00:00', crossesMidnight: false, source: 'Staffing' },
+    { branchId: 1, shiftId: 3, name: 'Night', startTime: '22:00:00', endTime: '06:00:00', crossesMidnight: true, source: 'Punches' },
+  ]
+  assert.equal(shiftListToCheck(staffing, 1), false)       // an 'Other' shift is not one of the branch's
+  assert.equal(shiftListToCheck(fromRoster, 1), true)
+  assert.equal(shiftListToCheck(fromRoster, 2), false)     // no shift at all for that branch
+})
+
+test('somebody with no punch all month is flagged; somebody who punched once is not', () => {
+  assert.equal(noPunchAllMonth({ days: 28, punchedDays: 0 }), true)
+  assert.equal(noPunchAllMonth({ days: 28, punchedDays: 1 }), false)
+  assert.equal(noPunchAllMonth({ days: 0, punchedDays: 0 }), false)
+})
+
+test('a rest day picked for a day with a punch is named under the picker (its missing punch is cleared by hand)', () => {
+  const key = dayKey(onePunch)
+  assert.equal(restPickedWithPunch(onePunch, {}), false)
+  assert.equal(restPickedWithPunch(onePunch, { [key]: REST }), true)
+  assert.equal(restPickedWithPunch(onePunch, { [key]: '1' }), false)
+  assert.equal(restPickedWithPunch(noPunch, { [dayKey(noPunch)]: REST }), false)   // no picker, no punch
+})
+
+test('a punch on the next day is told apart, and a day to check links to Daily attendance for that day and person', () => {
+  assert.equal(punchOnLaterDay('2026-11-26T00:00:00', '2026-11-27T06:02:00'), true)
+  assert.equal(punchOnLaterDay('2026-11-26', '2026-11-26T21:55:00'), false)
+  assert.equal(punchOnLaterDay('2026-11-26', null), false)
+  assert.equal(dailyAttendanceLink('2026-11-10T00:00:00', 12), '/attendance/daily?from=2026-11-10&to=2026-11-10&view=days&employeeId=12')
+})
+
 test('picking a night other than the proposal for a one-punch day is named under the picker, nothing else is', () => {
   const shifts: RosterRebuildShift[] = [
     { branchId: 1, shiftId: 1, name: 'Morning', startTime: '08:00:00', endTime: '16:00:00', crossesMidnight: false, source: 'Staffing' },
@@ -189,4 +249,42 @@ test('"approved again" is said only of an approved branch whose roster changes, 
   assert.deepEqual(approvedAndChanging([approved, draft], [onePunchSame], { [dayKey(onePunchSame)]: REST }), [approved])
   // a change in a branch that is not approved is not "approved again"
   assert.deepEqual(approvedAndChanging([approved, draft], [{ ...otherShift, branchId: 2 }], {}), [])
+})
+
+test('a day shift given to a night whose IN is missing: its one punch goes to the next day', () => {
+  const shifts = [
+    { branchId: 1, shiftId: 1, name: 'Morning', startTime: '07:00:00', endTime: '15:00:00', crossesMidnight: false, source: 'Staffing' },
+    { branchId: 1, shiftId: 3, name: 'Night', startTime: '22:00:00', endTime: '06:00:00', crossesMidnight: true, source: 'Staffing' },
+  ]
+  const nightNoIn = { employeeId: 12, branchId: 1, workDate: '2026-11-24', needsConfirm: true, reason: 'NightNoIn', newShiftId: 3, newIsRestDay: false }
+  const day = nightNoIn as unknown as Parameters<typeof dayPickedForNight>[0]
+  assert.equal(dayPickedForNight(day, {}, shifts as never), false)
+  assert.equal(dayPickedForNight(day, { [dayKey(day)]: '1' }, shifts as never), true)
+  assert.equal(dayPickedForNight(day, { [dayKey(day)]: 'rest' }, shifts as never), false)
+  // an ordinary one-punch day given a morning is not this case
+  const onePunch = { ...nightNoIn, reason: 'OnePunch', newShiftId: 1 } as unknown as Parameters<typeof dayPickedForNight>[0]
+  assert.equal(dayPickedForNight(onePunch, { [dayKey(onePunch)]: '1' }, shifts as never), false)
+})
+
+test('the people with no punch all month are named whatever the filter', () => {
+  const people = [
+    { fullName: 'Sara Nasr', days: 26, punchedDays: 0 },
+    { fullName: 'Joe Khoury', days: 26, punchedDays: 24 },
+    { fullName: 'New hire', days: 0, punchedDays: 0 },
+  ]
+  assert.deepEqual(noPunchPeople(people).map((p) => p.fullName), ['Sara Nasr'])
+})
+
+test('the days to check may follow a day to confirm: chosen now, or kept from an earlier rebuild', () => {
+  assert.equal(choicesMayExplain({ daysChosen: 1, daysToCheckList: [] }), true)
+  // ROSTER_REBUILD row 2: DaysChosen 0 (the earlier choice reused), two days to check next to it
+  assert.equal(choicesMayExplain({ daysChosen: 0, daysToCheckList: [{ nextToConfirmed: true }, { nextToConfirmed: false }] }), true)
+  assert.equal(choicesMayExplain({ daysChosen: 0, daysToCheckList: [{ nextToConfirmed: false }] }), false)
+  assert.equal(choicesMayExplain({ daysChosen: 0 }), false)
+})
+
+test('a refused commit is said in the page language when it is a conflict', () => {
+  assert.equal(commitErrorKey(409), 'attendance.rosterRebuild.conflict')
+  assert.equal(commitErrorKey(400), null)
+  assert.equal(commitErrorKey(undefined), null)
 })
