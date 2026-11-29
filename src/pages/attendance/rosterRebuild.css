@@ -1,0 +1,149 @@
+/* Rebuild a past month's roster from attendance (RosterRebuildDrawer). One line per day that wraps into a card on
+   a phone: the date, the row now, the punches, the row after (or the picker of a one-punch day), the reason. */
+.rebuild-choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rebuild-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rebuild-range {
+  margin: 0;
+  font-weight: 600;
+}
+
+.rebuild-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rebuild-filter {
+  align-self: flex-start;
+}
+
+.rebuild-person {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.rebuild-person-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: var(--brand-stone, #f4f1ea);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rebuild-person-name {
+  flex: 1 1 180px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rebuild-person-facts {
+  flex: 3 1 260px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rebuild-days {
+  display: flex;
+  flex-direction: column;
+}
+
+.rebuild-days > .hint {
+  margin: 8px 12px;
+}
+
+.rebuild-day {
+  display: grid;
+  grid-template-columns: 96px minmax(90px, 1fr) minmax(110px, 1fr) minmax(180px, 1.4fr) minmax(140px, 1.3fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.rebuild-day--head {
+  border: 0;
+  padding-bottom: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rebuild-day--changed .rebuild-day-new strong {
+  color: var(--accent);
+}
+
+.rebuild-day--alone {
+  opacity: 0.75;
+}
+
+.rebuild-day-date {
+  font-weight: 600;
+}
+
+.rebuild-day-punches,
+.rebuild-day-why {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rebuild-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 4px;
+  background: var(--mantine-color-body, #fff);
+  border-top: 1px solid var(--border);
+}
+
+.rebuild-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.rebuild-done ul {
+  margin: 8px 0 0;
+  padding-inline-start: 20px;
+}
+
+@media (max-width: 640px) {
+  .rebuild-day {
+    grid-template-columns: 1fr 1fr;
+    padding: 8px 12px;
+  }
+
+  .rebuild-day-date,
+  .rebuild-day-why {
+    grid-column: 1 / -1;
+  }
+
+  .rebuild-day-new {
+    grid-column: 1 / -1;
+  }
+}

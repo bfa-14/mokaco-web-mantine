@@ -29,6 +29,8 @@ export const PERMISSIONS = {
    */
   offRosterToday: 'OFFROSTER_TODAY',
   offRosterPast: 'OFFROSTER_PAST',
+  /** Rebuild a month's roster from attendance and approve it (Owner and Admin; docs/125). */
+  rosterRebuild: 'ROSTER_REBUILD',
 } as const
 
 /* ── Settings ── */
