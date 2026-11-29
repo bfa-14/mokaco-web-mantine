@@ -10,7 +10,7 @@ import { getErrorMessage } from '../../api/errorMessage'
 import { attendanceService } from '../../services/attendanceService'
 import type { AttendanceAnomaly, AttendanceRecord } from '../../types/attendance'
 import { describeAnomaly, formatDate, formatMinutes, formatTime } from './attendanceFormat'
-import { findMissingAnomaly, missingSide, prefillTime } from './missingPunch'
+import { findMissingAnomaly, loneSide, loneSwapped, missingSide, prefillTime } from './missingPunch'
 
 /**
  * "ENTER THE MISSING TIME", from the day itself: one field, opened on the shift's time for the missing
@@ -31,7 +31,10 @@ export function MissingPunchDialog({
   onUseCorrection: () => void
 }) {
   const { t } = useTranslation()
-  const side = missingSide(record) ?? 'out'
+  /* The stored side first; once the anomaly is read, its shift decides (a night whose IN is missing has its one punch,
+     the next morning's, stored as the IN: the time to enter is then the IN). */
+  const storedSide = missingSide(record) ?? 'out'
+  const [side, setSide] = useState<'in' | 'out'>(storedSide)
   const day = record.workDate.slice(0, 10)
   const [anomaly, setAnomaly] = useState<AttendanceAnomaly | null>(null)
   const [loading, setLoading] = useState(true)
@@ -48,15 +51,17 @@ export function MissingPunchDialog({
       .then((list) => {
         if (cancelled) return
         const found = findMissingAnomaly(list, record.attendanceId)
+        const missing = (found && loneSide(found)) ?? storedSide
         setAnomaly(found)
-        setTime(found ? prefillTime(found, side) : null)
+        setSide(missing)
+        setTime(found ? prefillTime(found, missing) : null)
       })
       .catch((err) => !cancelled && setLoadError(getErrorMessage(err)))
       .finally(() => !cancelled && setLoading(false))
     return () => {
       cancelled = true
     }
-  }, [day, record.attendanceId, record.branchId, side])
+  }, [day, record.attendanceId, record.branchId, storedSide])
 
   async function save() {
     if (!anomaly) return
@@ -103,8 +108,9 @@ export function MissingPunchDialog({
       centered
       closeOnClickOutside={!saving}
     >
+      {/* Once the anomaly is read, its side decides the words too: a night whose IN is missing says so, not "never out". */}
       <p className="hint" style={{ marginTop: 0 }}>
-        {describeAnomaly(record)}
+        {describeAnomaly(record, anomaly ? side : undefined)}
       </p>
       {loading ? (
         <div className="page-loading">
@@ -134,6 +140,13 @@ export function MissingPunchDialog({
               })}
             </p>
           )}
+          {loneSwapped(anomaly) && (
+            <p className="hint">
+              {t(side === 'in' ? 'attendance.missingPunch.loneIsOut' : 'attendance.missingPunch.loneIsIn', {
+                time: formatTime(anomaly.punchIn ?? anomaly.punchOut),
+              })}
+            </p>
+          )}
           <div className="form-field">
             <label className="form-label" htmlFor="missing-punch-time">
               {t(side === 'in' ? 'attendance.anomalies.dialog.correctedIn' : 'attendance.anomalies.dialog.correctedOut')}
@@ -149,7 +162,11 @@ export function MissingPunchDialog({
                 setError(null)
               }}
             />
-            <span className="hint">{t('attendance.missingPunch.timeHint')}</span>
+            {/* Opened on the shift's time; a day with no shift opens empty (the punch's own time would be refused) and
+                says what a time means there. */}
+            <span className="hint">
+              {t((side === 'in' ? anomaly.shiftStart : anomaly.shiftEnd) ? 'attendance.missingPunch.timeHint' : 'attendance.missingPunch.timeHintNoShift')}
+            </span>
           </div>
           <div className="form-field">
             <label className="form-label" htmlFor="missing-punch-note">
@@ -158,7 +175,7 @@ export function MissingPunchDialog({
             <Textarea
               id="missing-punch-note"
               minRows={2}
-              placeholder={t('attendance.missingPunch.notePlaceholder')}
+              placeholder={t(side === 'in' ? 'attendance.missingPunch.notePlaceholderIn' : 'attendance.missingPunch.notePlaceholder')}
               value={note}
               disabled={saving}
               onChange={(e) => setNote(e.currentTarget.value)}

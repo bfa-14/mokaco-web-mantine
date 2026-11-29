@@ -10,10 +10,13 @@ import { SalaryComponentsTab } from './SalaryComponentsTab'
 import { LeaveTab } from './LeaveTab'
 import { DocumentsTab } from './DocumentsTab'
 import { BranchHistoryTab } from './BranchHistoryTab'
+import { ExemptCard } from './ExemptCard'
+import { exemptCardMode } from './exemptRules'
 import type { EmployeeProfile } from '../../types/hr'
 import { chevronBack } from '../../i18n/physical'
 import { useAuth } from '../../auth/useAuth'
 import { PERMISSION } from '../../auth/routeAccess'
+import { fmtDay } from './hrFormat'
 
 /**
  * The direction-aware "back" chevron. chevronBack() still speaks DevExtreme's icon vocabulary
@@ -47,6 +50,8 @@ export default function EmployeeProfilePage() {
   // EMP_VIEW opens the profile; editing it is EMP_EDIT, which the API checks (QA3 WEB-14) — so no
   // Edit button that could only end in a 403.
   const canEdit = hasPermission(PERMISSION.EMP_EDIT)
+  /** Script 124: the setting's card - only for its permission's holders, or read-only while it is on. */
+  const canSetExempt = hasPermission(PERMISSION.EMP_EXEMPT_SET)
 
   const [profile, setProfile] = useState<EmployeeProfile | null>(null)
   const [loading, setLoading] = useState(true)
@@ -96,10 +101,10 @@ export default function EmployeeProfilePage() {
           leftSection={<BackChevron />}
           onClick={() => navigate('/hr/employees')}
         >
-          Back
+          {t('hr.profile.back')}
         </Button>
         <div className="alert alert--error" role="alert" style={{ marginTop: 12 }}>
-          {error ?? 'Employee not found.'}
+          {error ?? t('hr.profile.notFound')}
         </div>
       </div>
     )
@@ -114,7 +119,7 @@ export default function EmployeeProfilePage() {
         leftSection={<BackChevron />}
         onClick={() => navigate('/hr/employees')}
       >
-        Back to employees
+        {t('hr.profile.backToList')}
       </Button>
 
       <div className="profile-head">
@@ -136,8 +141,13 @@ export default function EmployeeProfilePage() {
         </div>
         <div className="profile-head-side">
           <span className={terminated ? 'badge badge--off' : 'badge badge--on'}>
-            {terminated ? 'Terminated' : 'Active'}
+            {terminated ? t('hr.employees.terminated') : t('hr.employees.active')}
           </span>
+          {profile.isExempt && (
+            <span className="badge badge--muted" title={t('hr.exempt.label')}>
+              {t('hr.exempt.badge')}
+            </span>
+          )}
           {canEdit && (
             <Button leftSection={<IconPencil size={16} />} onClick={() => setEditVisible(true)}>
               {t('common.edit')}
@@ -150,36 +160,45 @@ export default function EmployeeProfilePage() {
           content still mounts (and fetches) only when first shown; swipeEnabled has no equivalent. */}
       <Tabs defaultValue="overview" keepMounted={false} className="profile-tabs">
         <Tabs.List>
-          <Tabs.Tab value="overview">Overview</Tabs.Tab>
-          {canSeeSalary && <Tabs.Tab value="salary">Salary Components</Tabs.Tab>}
-          <Tabs.Tab value="leave">Leave</Tabs.Tab>
-          <Tabs.Tab value="documents">Documents</Tabs.Tab>
+          <Tabs.Tab value="overview">{t('hr.profile.tab.overview')}</Tabs.Tab>
+          {canSeeSalary && <Tabs.Tab value="salary">{t('hr.profile.tab.salary')}</Tabs.Tab>}
+          <Tabs.Tab value="leave">{t('hr.profile.tab.leave')}</Tabs.Tab>
+          <Tabs.Tab value="documents">{t('hr.profile.tab.documents')}</Tabs.Tab>
           <Tabs.Tab value="branches">{t('hr.branchHistory.tab')}</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="overview">
           <div className="card" style={{ marginTop: 16 }}>
             <div className="detail-grid">
-              <Detail label="Employee ID" value={profile.employeeId} />
-              <Detail label="National ID" value={profile.nationalId} />
-              <Detail label="NSSF number" value={profile.nssfNumber} />
+              <Detail label={t('hr.profile.field.employeeId')} value={profile.employeeId} />
+              <Detail label={t('hr.profile.field.nationalId')} value={profile.nationalId} />
+              <Detail label={t('hr.profile.field.nssfNumber')} value={profile.nssfNumber} />
               <Detail label={t('hr.employee.email')} value={profile.email} />
               <Detail label={t('hr.employee.phoneNumber')} value={profile.phoneNumber} />
               <Detail
                 label={t('hr.employee.preferredLanguage')}
                 value={profile.preferredLanguage === 'ar' ? 'العربية' : 'English'}
               />
-              <Detail label="Hire date" value={profile.hireDate?.slice(0, 10)} />
+              <Detail label={t('hr.profile.field.hireDate')} value={fmtDay(profile.hireDate)} />
               <Detail
-                label="Termination date"
-                value={profile.terminationDate?.slice(0, 10)}
+                label={t('hr.profile.field.terminationDate')}
+                value={fmtDay(profile.terminationDate)}
               />
               <Detail
-                label="Linked login"
-                value={profile.userId ? `User #${profile.userId}` : 'None'}
+                label={t('hr.profile.field.linkedLogin')}
+                value={profile.userId ? t('hr.profile.loginUser', { id: profile.userId }) : t('hr.profile.noLogin')}
               />
             </div>
           </div>
+          {/* Script 124: "No salary, attendance or roster" - for EMP_EXEMPT_SET holders; read-only for others while it is on. */}
+          {exemptCardMode(canSetExempt, Boolean(profile.isExempt)) !== 'hidden' && (
+            <ExemptCard
+              employeeId={employeeId}
+              fullName={profile.fullName}
+              isExempt={Boolean(profile.isExempt)}
+              onChanged={() => void reload()}
+            />
+          )}
         </Tabs.Panel>
 
         {canSeeSalary && (

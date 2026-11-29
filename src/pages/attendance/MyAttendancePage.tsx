@@ -95,6 +95,11 @@ export default function MyAttendancePage() {
             {t('attendance.my.noEmployeeText')}
           </div>
         </div>
+      ) : data?.isExempt ? (
+        /* Set to "No salary, attendance or roster": nothing to show, nothing to report. */
+        <div className="card">
+          <div className="empty-hint">{t('attendance.my.exempt')}</div>
+        </div>
       ) : data ? (
         <>
           <TodayCard data={data} />

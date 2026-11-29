@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { t as translate } from '../../i18n/t'
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
 import type { ColumnFiltersState, SortingState, Table as TableInstance } from '@tanstack/react-table'
 import { ActionIcon, Button, Loader, NumberInput, Select, Table, Textarea } from '@mantine/core'
@@ -25,6 +26,8 @@ import type { NumberInputValue } from '../../components/numeric'
 const ADJUSTMENT = 'Adjustment'
 
 const MOVEMENT_TYPES = ['Accrual', 'Usage', 'CarryOver', ADJUSTMENT]
+/** A movement type in the reader's language (the code itself is data). */
+const movementText = (code: string) => translate(`hr.leaveLedger.movement.${code}`, { defaultValue: code })
 
 function todayYMD(): string {
   const now = new Date()
@@ -552,9 +555,9 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
     const errors: { leaveTypeId?: string; effectiveDate?: string; days?: string } = {}
     // Coerced HERE, once — the box holds raw text until now so a half day can actually be typed.
     const days = parseDecimal(form.days)
-    if (form.leaveTypeId == null) errors.leaveTypeId = 'Leave type is required'
-    if (days == null) errors.days = 'Days must be a number'
-    if (!form.effectiveDate) errors.effectiveDate = 'Date is required'
+    if (form.leaveTypeId == null) errors.leaveTypeId = t('hr.leaveLedger.leaveTypeRequired')
+    if (days == null) errors.days = t('hr.leaveLedger.daysNumber')
+    if (!form.effectiveDate) errors.effectiveDate = t('hr.leaveLedger.dateRequired')
     setFieldErrors(errors)
     if (errors.leaveTypeId || errors.effectiveDate || days == null) return
     setSaving(true)
@@ -568,7 +571,7 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
         leaveRequestId: null,
         note: form.note.trim() || null,
       })
-      notify('Movement posted.', 'success', 2000)
+      notify(t('hr.leaveLedger.posted'), 'success', 2000)
       setPopupVisible(false)
       await reload()
     } catch (err) {
@@ -580,13 +583,13 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
 
   async function handleDelete(row: LeaveLedgerEntry) {
     const ok = await askConfirm(
-      `Delete this ${row.movementType} movement of ${row.days} day(s)?`,
-      'Confirm delete',
+      t('hr.leaveLedger.confirmDelete', { movement: movementText(row.movementType), days: fmtNumber(row.days) }),
+      t('hr.leaveLedger.confirmDeleteTitle'),
     )
     if (!ok) return
     try {
       await leaveLedgerService.remove(row.leaveLedgerId)
-      notify('Deleted.', 'success', 2000)
+      notify(t('hr.leaveLedger.deleted'), 'success', 2000)
       await reload()
     } catch (err) {
       notify(getErrorMessage(err), 'error', 4000)
@@ -599,24 +602,24 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
     // The accessor is the numeric type ID, so sorting stays stable; the filter offers — and
     // matches — the type NAMES the cell resolves them to.
     balanceHelper.accessor('leaveTypeId', {
-      header: 'Leave Type',
+      header: t('hr.leaveLedger.col.leaveType'),
       cell: (c) => typeName(c.row.original.leaveTypeId),
       meta: { filterText: typeName, filterOptions: optionsFrom(balances, (b) => typeName(b.leaveTypeId)) },
     }),
-    balanceHelper.accessor('periodYearMonth', { header: 'Period', size: 120 }),
+    balanceHelper.accessor('periodYearMonth', { header: t('common.period'), size: 120 }),
     // fmtNumber groups thousands, so the printed figure differs from the raw one past 1,000.
     balanceHelper.accessor('accrued', {
-      header: 'Accrued',
+      header: t('hr.leaveBalance.report.accrued'),
       cell: (c) => fmtNumber(c.getValue()),
       meta: { filterText: fmtNumber },
     }),
     balanceHelper.accessor('carriedOver', {
-      header: 'Carried',
+      header: t('hr.leaveBalance.carriedOver'),
       cell: (c) => fmtNumber(c.getValue()),
       meta: { filterText: fmtNumber },
     }),
     balanceHelper.accessor('used', {
-      header: 'Used',
+      header: t('hr.leaveBalance.used'),
       cell: (c) => fmtNumber(c.getValue()),
       meta: { filterText: fmtNumber },
     }),
@@ -636,7 +639,7 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
       meta: { filterText: fmtSigned },
     }),
     balanceHelper.accessor('remaining', {
-      header: 'Remaining',
+      header: t('hr.leaveBalance.remaining'),
       cell: (c) => fmtNumber(c.getValue()),
       meta: { filterText: fmtNumber },
     }),
@@ -644,32 +647,33 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
 
   const ledgerColumns = [
     ledgerHelper.accessor('effectiveDate', {
-      header: 'Date',
+      header: t('common.date'),
       size: 120,
       cell: (c) => fmtDate(c.getValue()),
       meta: { filterText: fmtDate },
     }),
-    ledgerHelper.accessor('periodYearMonth', { header: 'Period', size: 110 }),
+    ledgerHelper.accessor('periodYearMonth', { header: t('common.period'), size: 110 }),
     ledgerHelper.accessor('leaveTypeId', {
-      header: 'Type',
+      header: t('hr.leaveLedger.col.type'),
       cell: (c) => typeName(c.row.original.leaveTypeId),
       meta: { filterText: typeName, filterOptions: optionsFrom(ledger, (l) => typeName(l.leaveTypeId)) },
     }),
     ledgerHelper.accessor('movementType', {
-      header: 'Movement',
+      header: t('hr.leaveLedger.col.movement'),
       size: 120,
-      meta: { filterOptions: MOVEMENT_TYPES },
+      cell: (c) => movementText(c.getValue()),
+      meta: { filterText: movementText, filterOptions: MOVEMENT_TYPES.map(movementText) },
     }),
     ledgerHelper.accessor('days', {
-      header: 'Days',
+      header: t('hr.leaveLedger.col.days'),
       size: 90,
       cell: (c) => fmtNumber(c.getValue()),
       meta: { filterText: fmtNumber },
     }),
-    ledgerHelper.accessor('note', { header: 'Note', meta: { noHeaderFilter: true } }),
+    ledgerHelper.accessor('note', { header: t('hr.leaveLedger.col.note'), meta: { noHeaderFilter: true } }),
     ledgerHelper.display({
       id: 'actions',
-      header: 'Actions',
+      header: t('hr.leaveLedger.col.actions'),
       size: 90,
       /* Only a manual adjustment can be deleted; every other row is kept right by what wrote it (QA3 LEV-9). */
       cell: (c) =>
@@ -677,8 +681,8 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
           <ActionIcon
             variant="subtle"
             color="red"
-            title="Delete"
-            aria-label="Delete"
+            title={t('common.delete')}
+            aria-label={t('common.delete')}
             onClick={() => void handleDelete(c.row.original)}
           >
             <IconTrash size={16} />
@@ -736,7 +740,7 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
 
       <div className="tab-toolbar">
         <h3 className="tab-section-title" style={{ margin: 0, flex: 1 }}>
-          {yearBalance ? t('hr.leaveBalance.yearTitle', { year: yearBalance.year }) : 'Balance'}
+          {yearBalance ? t('hr.leaveBalance.yearTitle', { year: yearBalance.year }) : t('hr.leaveLedger.balance')}
         </h3>
         {/* Deep-link to the printable Leave Balance REPORT, pre-filled with THIS employee. It only
             navigates — the report page reads employeeId from the URL and runs itself, so the
@@ -744,12 +748,12 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
         <Button
           variant="default"
           leftSection={<IconPrinter size={16} />}
-          title="Open the printable leave-balance report for this employee."
+          title={t('hr.leaveLedger.printTitle')}
           onClick={() =>
             navigate(`/reports/leave-balance?employeeId=${employeeId}`)
           }
         >
-          Print balances
+          {t('hr.leaveLedger.print')}
         </Button>
         {canEdit && (
           <Button
@@ -766,33 +770,33 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
       <h4 className="tab-section-title" style={{ margin: '0 0 8px' }}>
         {t('hr.leaveBalance.byMonth')}
       </h4>
-      <GridTable table={balanceTable} emptyText="No leave balance yet." />
+      <GridTable table={balanceTable} emptyText={t('hr.leaveLedger.noBalance')} />
 
       <div className="tab-toolbar" style={{ marginTop: 20 }}>
         <h3 className="tab-section-title" style={{ margin: 0, flex: 1 }}>
-          Ledger
+          {t('hr.leaveLedger.ledger')}
         </h3>
         <Button leftSection={<IconPlus size={16} />} onClick={openPost}>
-          Post Movement
+          {t('hr.leaveLedger.post')}
         </Button>
       </div>
 
-      <GridTable table={ledgerTable} emptyText="No movements yet." />
+      <GridTable table={ledgerTable} emptyText={t('hr.leaveLedger.noMovements')} />
 
       <Modal
         opened={popupVisible}
         onClose={() => setPopupVisible(false)}
-        title="Post Leave Movement"
+        title={t('hr.leaveLedger.postTitle')}
         size={460}
         centered
       >
         <div className="form-grid">
           <div className="form-field">
-            <label className="form-label">Leave type</label>
+            <label className="form-label">{t('hr.leaveAdjust.leaveType')}</label>
             <Select
               data={assignableTypes.map((t) => ({ value: String(t.leaveTypeId), label: t.name }))}
               value={form.leaveTypeId != null ? String(form.leaveTypeId) : null}
-              placeholder="Select…"
+              placeholder={t('hr.leaveAdjust.leaveTypePlaceholder')}
               allowDeselect={false}
               disabled={saving}
               error={fieldErrors.leaveTypeId}
@@ -803,9 +807,9 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
           </div>
 
           <div className="form-field">
-            <label className="form-label">Movement</label>
+            <label className="form-label">{t('hr.leaveLedger.col.movement')}</label>
             <Select
-              data={MOVEMENT_TYPES}
+              data={MOVEMENT_TYPES.map((value) => ({ value, label: movementText(value) }))}
               value={form.movementType}
               allowDeselect={false}
               disabled={saving}
@@ -814,7 +818,7 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
           </div>
 
           <div className="form-field">
-            <label className="form-label">Days (− for usage)</label>
+            <label className="form-label">{t('hr.leaveLedger.daysLabel')}</label>
             <NumberInput
               value={form.days}
               step={0.5}
@@ -827,7 +831,7 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
           </div>
 
           <div className="form-field">
-            <label className="form-label">Effective date</label>
+            <label className="form-label">{t('hr.leaveLedger.effectiveDate')}</label>
             {/* Required (the RequiredRule's replacement checks it), so not clearable. */}
             <DatePickerInput
               valueFormat="DD/MM/YYYY"
@@ -841,7 +845,7 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
         </div>
 
         <div className="form-field">
-          <label className="form-label">Note (optional)</label>
+          <label className="form-label">{t('hr.leaveLedger.noteLabel')}</label>
           <Textarea
             value={form.note}
             minRows={2}
@@ -855,10 +859,10 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
 
         <div className="form-actions">
           <Button variant="default" onClick={() => setPopupVisible(false)} disabled={saving}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button onClick={() => void submit()} disabled={saving}>
-            {saving ? 'Posting…' : 'Post'}
+            {saving ? t('hr.leaveAdjust.posting') : t('hr.leaveLedger.postButton')}
           </Button>
         </div>
       </Modal>
@@ -884,9 +888,9 @@ export function LeaveTab({ employeeId }: { employeeId: number }) {
           <div>{confirmState.message}</div>
           <div className="form-actions">
             <Button variant="default" onClick={() => settleConfirm(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
-            <Button onClick={() => settleConfirm(true)}>OK</Button>
+            <Button onClick={() => settleConfirm(true)}>{t('common.ok')}</Button>
           </div>
         </Modal>
       )}

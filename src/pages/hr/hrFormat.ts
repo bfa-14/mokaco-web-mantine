@@ -37,6 +37,17 @@ export function fmtDate(v: string | null | undefined): string {
   return v ? v.slice(0, 10) : ''
 }
 
+/**
+ * A calendar day (a hire date, '2020-01-01T00:00:00') in the app's day-first shape, '01/01/2020' - the shape of the date
+ * pickers, the attendance pages and {@link fmtDayTime}. Reshuffles the string (no time zone: it is a day, not a moment).
+ * Missing reads as empty.
+ */
+export function fmtDay(v: string | null | undefined): string {
+  if (!v) return ''
+  const [year, month, day] = v.slice(0, 10).split('-')
+  return year && month && day ? `${day}/${month}/${year}` : v
+}
+
 /** A byte count as B / KB / MB. Missing reads as 0 B rather than throwing on .toFixed. */
 export function fmtBytes(bytes: MaybeNumber): string {
   const n = bytes ?? 0
@@ -64,6 +75,17 @@ export function parseUtcStamp(v: string | null | undefined): Date | null {
 export function fmtDateTime(v: string | null | undefined, locale?: string): string {
   const d = parseUtcStamp(v)
   return d ? d.toLocaleString(locale) : ''
+}
+
+/**
+ * An API timestamp (UTC) as a local date and time in the app's day-first shape, '29/11/2026 14:41', in every language:
+ * the same shape as the date pickers and the attendance pages (toLocaleString gave '11/29/2026, 2:41 PM' in English).
+ */
+export function fmtDayTime(v: string | null | undefined): string {
+  const d = parseUtcStamp(v)
+  if (!d) return ''
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
 /** An API timestamp (UTC) as the local DATE it fell on — 23:30 UTC is already tomorrow in Beirut. */

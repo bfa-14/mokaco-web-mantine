@@ -12,6 +12,8 @@ import type {
   Document,
   DocumentCreateRequest,
   EmployeeBranchHistoryRow,
+  EmployeeExemptChange,
+  EmployeeExemptResult,
   EmployeeCreateRequest,
   EmployeeLinkResult,
   EmployeeListItem,
@@ -257,6 +259,19 @@ export const employeesService = {
   /** Takes back a transfer that has NOT started yet (EMP_EDIT). The procedure refuses a row that has. */
   cancelFutureTransfer: (id: number, historyId: number) =>
     apiRequest<void>(`/api/employees/${id}/branch-history/${historyId}`, { method: 'DELETE' }),
+
+  /**
+   * "No salary, attendance or roster" on or off (script 124, EMP_EXEMPT_SET). Turning it on removes what is not paid
+   * yet (roster days, attendance days, a payslip of a run not approved); the answer says how much.
+   */
+  setExempt: (id: number, isExempt: boolean, note?: string) =>
+    apiRequest<EmployeeExemptResult>(`/api/employees/${id}/exempt`, {
+      method: 'PUT',
+      body: JSON.stringify({ isExempt, note: note?.trim() || null }),
+    }),
+  /** Every change of the setting (EMP_VIEW), newest first. */
+  getExemptHistory: (id: number) =>
+    apiRequest<EmployeeExemptChange[]>(`/api/employees/${id}/exempt-history`),
 
   /**
    * EVERY LEAVE TYPE'S BALANCE FOR ONE LEAVE YEAR (EMP_VIEW). Defaults to the current year.

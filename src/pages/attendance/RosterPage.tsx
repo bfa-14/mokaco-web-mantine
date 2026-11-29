@@ -22,6 +22,7 @@ import { Trans } from 'react-i18next'
 import { notifications } from '@mantine/notifications'
 import {
   IconCalendar,
+  IconCalendarCheck,
   IconCalendarEvent,
   IconCalendarRepeat,
   IconChevronLeft,
@@ -75,6 +76,7 @@ import type { RosterEditState } from './RosterApprovalBanner'
 import { chevronBack, chevronForward } from '../../i18n/physical'
 import { referenceName } from '../../i18n/referenceName'
 import { AutoRosterDrawer } from './AutoRosterDrawer'
+import { RosterRebuildDrawer } from './RosterRebuildDrawer'
 import { AutoRosterPreviewCard } from './AutoRosterPreviewCard'
 import { useRosterDraft } from './useRosterDraft'
 import type { DraftCell } from './useRosterDraft'
@@ -93,6 +95,8 @@ import {
 } from './rosterCounters'
 import type { CounterCell, EmployeeCounts, ShiftMove, StripWeek } from './rosterCounters'
 import { setupAfterStaffingSave, shiftInText } from './shiftCover'
+/* Script 124: somebody set to "No salary, attendance or roster" has no roster - never a row of the grid. */
+import { withoutExempt } from '../hr/exemptRules'
 
 /**
  * The roster matrix. Employees down the side, days across the top, one month at a time.
@@ -370,6 +374,8 @@ export default function RosterPage() {
   const { hasPermission, user } = useAuth()
   // Rostering is an ATTENDANCE_MANAGE job. A viewer sees the month but no way to change it.
   const canManage = hasPermission(PERMISSIONS.manage)
+  // Script 125: rebuild a past month's roster from attendance and approve it - the owner's action (Owner and Admin).
+  const canRebuild = hasPermission(PERMISSIONS.rosterRebuild)
 
   /* ?period=yyyy-MM opens the page ON that month — the "Not on roster" list links here for the month the
      unrostered day is in. Read once: after that the picker owns the month.
@@ -499,6 +505,7 @@ export default function RosterPage() {
   const [applyVisible, setApplyVisible] = useState(false)
   const [applyOverwrite, setApplyOverwrite] = useState(false)
   const [rederiveVisible, setRederiveVisible] = useState(false)
+  const [rebuildOpen, setRebuildOpen] = useState(false)
   const [patternsVisible, setPatternsVisible] = useState(false)
   const [patternEmployeeId, setPatternEmployeeId] = useState<number | null>(
     null,
@@ -717,7 +724,7 @@ export default function RosterPage() {
           rosterService.get(span.from, span.to, undefined, branchFilter ?? undefined),
           rosterService.getGaps(from, to, branchFilter),
         ])
-      setEmployees(employeeList)
+      setEmployees(withoutExempt(employeeList))
       setShifts(shiftList)
       setAssignments(assignmentList)
       setGaps(gapList)
@@ -745,7 +752,7 @@ export default function RosterPage() {
             rosterService.getGaps(from, to, branchFilter),
           ])
         if (!cancelled) {
-          setEmployees(employeeList)
+          setEmployees(withoutExempt(employeeList))
           setShifts(shiftList)
           setAssignments(assignmentList)
           setGaps(gapList)
@@ -1042,12 +1049,16 @@ export default function RosterPage() {
       notifications.show({
         // QA3 (ROS-13): the days actually written, when the API says (an older one counted only the people)
         message:
-          outcome.rowsInserted != null
+          (outcome.rowsInserted != null
             ? t('attendance.roster.generate.bulkDone', {
                 employees: outcome.employeesProcessed,
                 count: outcome.rowsInserted,
               })
-            : t('attendance.rosterPage.generate.employeesRostered', { count: outcome.employeesProcessed }),
+            : t('attendance.rosterPage.generate.employeesRostered', { count: outcome.employeesProcessed })) +
+          // Script 124: somebody set to "No salary, attendance or roster" has no roster and is skipped, said so
+          ((outcome.skippedNoRoster ?? 0) > 0
+            ? ` ${t('attendance.roster.generate.bulkSkipped', { count: outcome.skippedNoRoster })}`
+            : ''),
         color: 'green',
         autoClose: 3500,
       })
@@ -1489,6 +1500,28 @@ export default function RosterPage() {
     return classes.length > 0 ? classes.join(' ') : undefined
   }
 
+
+  /* Script 125: the month's roster rebuilt from the punches. Shown to whoever holds ROSTER_REBUILD (Owner and Admin
+     always), in the managers' toolbar or on its own. */
+  const rebuildButton = canRebuild ? (
+    <Tooltip
+      label={draft.active ? t('attendance.roster.auto.disabled.draftOpen') : t('attendance.rosterRebuild.buttonHint')}
+      withArrow
+      multiline
+      w={300}
+    >
+      <span>
+        <Button
+          variant="subtle"
+          leftSection={<IconCalendarCheck size={16} />}
+          onClick={() => setRebuildOpen(true)}
+          disabled={draft.active}
+        >
+          {t('attendance.rosterRebuild.button')}
+        </Button>
+      </span>
+    </Tooltip>
+  ) : null
   return (
     <div>
       <div className="page-head">
@@ -1697,8 +1730,12 @@ export default function RosterPage() {
                 </Button>
               </span>
             </Tooltip>
+            {/* Script 125: the month's roster rebuilt from the punches, previewed first, then approved. */}
+            {rebuildButton}
           </div>
         )}
+        {/* ROSTER_REBUILD without ATTENDANCE_MANAGE (a role given only this on the Roles page): the button alone. */}
+        {!canManage && rebuildButton && <div className="filter-spacer">{rebuildButton}</div>}
       </div>
 
       {/* Whether this month has been SIGNED FOR, and the one button that asks for it. Above the
@@ -2681,6 +2718,19 @@ export default function RosterPage() {
           error={autoOpen ? draft.error : null}
           onPreview={(request) => void runPreview(request)}
           onStaffingSaved={(rows) => setSetup((current) => (current ? setupAfterStaffingSave(current, rows) : current))}
+        />
+      )}
+
+      {/* Mounted only while open: each opening starts from the month and branch on screen. */}
+      {canRebuild && rebuildOpen && (
+        <RosterRebuildDrawer
+          opened={rebuildOpen}
+          onClose={() => setRebuildOpen(false)}
+          period={period}
+          branchId={branchFilter}
+          branches={branches}
+          shiftNames={new Map(shifts.map((s) => [s.shiftId, s.name]))}
+          onDone={() => void load()}
         />
       )}
     </div>

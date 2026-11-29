@@ -36,14 +36,15 @@ import type {
   UnrosteredDay,
 } from '../../types/attendance'
 import type { Branch, EmployeeListItem } from '../../types/hr'
+import { withoutExempt } from '../hr/exemptRules'
 import { AnomalyIcon, DayFractionBar, StatusBadge } from './attendanceShared'
 import { PunchesGrid } from './PunchesGrid'
 import { NotOnRosterPanel } from './NotOnRosterPanel'
 import { TodayBoard } from './TodayBoard'
 import { MissingPunchDialog } from './MissingPunchDialog'
 import { ReportDayDialog } from './DayReports'
-import { missingSide } from './missingPunch'
-import { applyQuickFilters, hhmmOf, periodShortcut, QUICK_FILTERS, quickFilterCounts, toCsv } from './dailyFilters'
+import { missingSide, restDayLonePunch } from './missingPunch'
+import { applyQuickFilters, dailyReads, hhmmOf, periodShortcut, QUICK_FILTERS, quickFilterCounts, toCsv } from './dailyFilters'
 import type { QuickFilter } from './dailyFilters'
 import { DayPairsPanel } from './DayPairsPanel'
 import type { PairsState } from './DayPairsPanel'
@@ -792,6 +793,8 @@ type ActionKind =
   | 'adjust'
   | 'correction'
   | 'manual'
+  /** Edit day opened on the status Rest day with no times: a rest day holding one stray punch. */
+  | 'manualRest'
 
 /** The dialog title of each action, read when drawn so it follows the language. */
 const actionTitle = (action: ActionKind) => translate(`attendance.dailyPage.action.${action}`)
@@ -994,17 +997,29 @@ function DayDetailPopup({
                   </div>
                   {canCorrect && (
                     <div className="page-head-actions">
-                      {missingSide(detail) && (
+                      {/* A rest day holding one punch (the end of the night before): nothing to enter, the day is a rest
+                          day - a time out after the punch would make it a worked one. */}
+                      {restDayLonePunch(detail) ? (
                         <Button
-                          leftSection={<IconClock size={16} />}
-                          title={t('attendance.missingPunch.enterTitle')}
-                          onClick={() => onEnterMissing(detail)}
+                          leftSection={<IconPencil size={16} />}
+                          title={t('attendance.missingPunch.restDayTitle')}
+                          onClick={() => setAction('manualRest')}
                         >
-                          {t(missingSide(detail) === 'in' ? 'attendance.missingPunch.enterIn' : 'attendance.missingPunch.enterOut')}
+                          {t('attendance.missingPunch.restDay')}
                         </Button>
+                      ) : (
+                        missingSide(detail) && (
+                          <Button
+                            leftSection={<IconClock size={16} />}
+                            title={t('attendance.missingPunch.enterTitle')}
+                            onClick={() => onEnterMissing(detail)}
+                          >
+                            {t(missingSide(detail) === 'in' ? 'attendance.missingPunch.enterIn' : 'attendance.missingPunch.enterOut')}
+                          </Button>
+                        )
                       )}
                       <Button
-                        variant={missingSide(detail) ? 'default' : 'filled'}
+                        variant={missingSide(detail) || restDayLonePunch(detail) ? 'default' : 'filled'}
                         leftSection={<IconPencil size={16} />}
                         onClick={() => setAction('correction')}
                       >
@@ -1090,11 +1105,11 @@ function DayDetailPopup({
               <Modal
                 opened
                 onClose={() => setAction(null)}
-                title={actionTitle(action)}
+                title={actionTitle(action === 'manualRest' ? 'manual' : action)}
                 // The manual form is a two-column grid of nine fields; the others are three fields.
                 // Both are fluid with a ceiling — a fixed pixel width is wider than a phone, and the
                 // manual form grows again once its computed result appears.
-                size={action === 'manual' ? 640 : 480}
+                size={action === 'manual' || action === 'manualRest' ? 640 : 480}
                 centered
               >
                 {action === 'approval' && (
@@ -1125,13 +1140,14 @@ function DayDetailPopup({
                     onCancel={() => setAction(null)}
                   />
                 )}
-                {action === 'manual' && (
+                {(action === 'manual' || action === 'manualRest') && (
                   // The SAME form as the toolbar's "Add manual entry", pre-filled with this day.
                   // One form, one set of rules — the entry point should not change the behaviour.
                   <ManualEntryForm
                     employees={employees}
                     branches={branches}
                     existing={detail}
+                    asRestDay={action === 'manualRest'}
                     // The day being overridden is the day on screen, so the "this replaces the
                     // punch-based record" warning is about the record we already hold.
                     conflictsWith={() => detail}
@@ -1167,6 +1183,7 @@ function DayCard({
   onMissing,
   onFix,
   onEdit,
+  onRest,
   onReport,
 }: {
   record: AttendanceRecord
@@ -1177,11 +1194,14 @@ function DayCard({
   onMissing: () => void
   onFix: () => void
   onEdit: () => void
+  /** Edit day opened as a rest day: a rest day holding one stray punch. */
+  onRest: () => void
   /** For somebody who cannot correct (a branch manager): send the real times to HR. */
   onReport: () => void
 }) {
   const progress = dayProgress(record, today)
-  const missing = progress ? null : missingSide(record)
+  const strayRest = !progress && restDayLonePunch(record)
+  const missing = progress || strayRest ? null : missingSide(record)
   return (
     <div className="day-card">
       <div className="day-card-head">
@@ -1243,12 +1263,17 @@ function DayCard({
             {translate(missing === 'in' ? 'attendance.missingPunch.enterIn' : 'attendance.missingPunch.enterOut')}
           </Button>
         )}
+        {canCorrect && strayRest && (
+          <Button leftSection={<IconPencil size={14} />} title={translate('attendance.missingPunch.restDayTitle')} onClick={onRest}>
+            {translate('attendance.missingPunch.restDay')}
+          </Button>
+        )}
         {!canCorrect && (
           <Button variant="default" leftSection={<IconMessageReport size={14} />} onClick={onReport}>
             {translate('attendance.dayReport.reportToHr')}
           </Button>
         )}
-        {canCorrect && !missing && (
+        {canCorrect && !missing && !strayRest && (
           <Button variant="default" leftSection={<IconPencil size={14} />} onClick={record.hasAnomaly ? onFix : onEdit}>
             {translate(record.hasAnomaly ? 'attendance.dailyPage.fix' : 'attendance.dailyPage.edit')}
           </Button>
@@ -1389,7 +1414,8 @@ export default function DailyAttendancePage() {
 
 
   const navigate = useNavigate()
-  const [employeeId, setEmployeeId] = useState<number | null>(null)
+  /* A link can open one person's days (?employeeId=, the roster rebuild's days to check); the picker changes it from there. */
+  const [employeeId, setEmployeeId] = useState<number | null>(() => Number(searchParams.get('employeeId')) || null)
   const [branchId, setBranchId] = useState<number | null>(null)
   /* Which question the page is answering: who is here today, the processor's days, or the machines'
      raw punches. A phone opens on Today (the question a manager on the floor has); a link can ask for a
@@ -1529,6 +1555,8 @@ export default function DailyAttendancePage() {
    *   correctionRow : a logged REQUEST against a punch problem. Approved before it counts.
    */
   const [manualRow, setManualRow] = useState<AttendanceRecord | null>(null)
+  /** The row's Edit day opened as a rest day (a rest day holding one stray punch); cleared with the row. */
+  const [manualAsRest, setManualAsRest] = useState(false)
   const [manualNewVisible, setManualNewVisible] = useState(false)
   const [correctionRow, setCorrectionRow] = useState<AttendanceRecord | null>(null)
   /** The one-step "enter the missing time" of a day with a plain missing In or Out. */
@@ -1544,23 +1572,17 @@ export default function DailyAttendancePage() {
   }, [])
 
   const load = useCallback(async () => {
+    const reads = dailyReads(from, to, employeeId, branchId)
     loadShifts(from, to, employeeId, branchId)
     const offRoster = attendanceService
-      .getUnrosteredDays(from, to, { branchId, employeeId })
+      .getUnrosteredDays(from, to, reads.offRoster)
       .then((list) => {
         setUnrostered(list)
         setUnrosteredError(null)
       })
       .catch((err) => setUnrosteredError(getErrorMessage(err)))
     try {
-      setRows(
-        await attendanceService.get(
-          from,
-          to,
-          employeeId ?? undefined,
-          branchId ?? undefined,
-        ),
-      )
+      setRows(await attendanceService.get(...reads.days))
       setError(null)
     } catch (err) {
       setError(getErrorMessage(err))
@@ -1574,10 +1596,12 @@ export default function DailyAttendancePage() {
   useEffect(() => {
     let cancelled = false
     async function initialLoad() {
-      loadShifts(from, to, null, null)
+      // The person a link named (?employeeId=) is read with the rest: the picker shows them, so the rows are theirs.
+      const reads = dailyReads(from, to, employeeId, null)
+      loadShifts(from, to, employeeId, null)
       // Beside the days, not inside their try: the page opens even if this read fails.
       attendanceService
-        .getUnrosteredDays(from, to)
+        .getUnrosteredDays(from, to, reads.offRoster)
         .then((list) => {
           if (!cancelled) {
             setUnrostered(list)
@@ -1590,13 +1614,14 @@ export default function DailyAttendancePage() {
       try {
         // The employee and branch filters are part of the page, so they load with the data.
         const [records, employeeList, branchList] = await Promise.all([
-          attendanceService.get(from, to),
+          attendanceService.get(...reads.days),
           employeesService.getAll().catch(() => [] as EmployeeListItem[]),
           branchesService.getAll().catch(() => [] as Branch[]),
         ])
         if (!cancelled) {
           setRows(records)
-          setEmployees(employeeList)
+          // Script 124: somebody set to "No salary, attendance or roster" has no attendance: not in the filters or the manual form.
+          setEmployees(withoutExempt(employeeList))
           setBranches(branchList)
           setError(null)
         }
@@ -1960,8 +1985,10 @@ export default function DailyAttendancePage() {
           // manual override. Offering the wrong one invites the wrong kind of change.
           const anomaly = row.hasAnomaly
           const inProgress = dayProgress(row, companyDay) !== null
-          // A plain missing In or Out of a finished day: filled in one step, on the row itself.
-          const missing = !inProgress ? missingSide(row) : null
+          // A plain missing In or Out of a finished day: filled in one step, on the row itself. A rest day holding one
+          // punch has nothing to fill in: it is entered as a rest day.
+          const strayRest = !inProgress && restDayLonePunch(row)
+          const missing = !inProgress && !strayRest ? missingSide(row) : null
 
           return (
             <div className="grid-actions">
@@ -1997,7 +2024,21 @@ export default function DailyAttendancePage() {
                   {t(missing === 'in' ? 'attendance.missingPunch.enterIn' : 'attendance.missingPunch.enterOut')}
                 </Button>
               )}
-              {canCorrect && !missing && (
+              {canCorrect && strayRest && (
+                <Button
+                  variant="subtle"
+                  size="compact-sm"
+                  leftSection={<IconPencil size={14} />}
+                  title={t('attendance.missingPunch.restDayTitle')}
+                  onClick={() => {
+                    setManualAsRest(true)
+                    setManualRow(row)
+                  }}
+                >
+                  {t('attendance.missingPunch.restDay')}
+                </Button>
+              )}
+              {canCorrect && !missing && !strayRest && (
                 <Button
                   variant="subtle"
                   size="compact-sm"
@@ -2466,7 +2507,14 @@ export default function DailyAttendancePage() {
                     onView={() => setOpenDayId(record.attendanceId)}
                     onMissing={() => setMissingRow(record)}
                     onFix={() => setCorrectionRow(record)}
-                    onEdit={() => setManualRow(record)}
+                    onEdit={() => {
+                      setManualAsRest(false)
+                      setManualRow(record)
+                    }}
+                    onRest={() => {
+                      setManualAsRest(true)
+                      setManualRow(record)
+                    }}
                     onReport={() => setReportRow(record)}
                   />
                 ))
@@ -2686,6 +2734,7 @@ export default function DailyAttendancePage() {
           onClose={() => {
             setManualNewVisible(false)
             setManualRow(null)
+            setManualAsRest(false)
           }}
           title={
             manualRow
@@ -2703,6 +2752,7 @@ export default function DailyAttendancePage() {
             employees={employees}
             branches={branches}
             existing={manualRow}
+            asRestDay={manualRow !== null && manualAsRest}
             conflictsWith={(employeeId: number, workDate: string) =>
               // Only the days currently loaded can be checked — the warning is best-effort, which
               // is exactly why it warns rather than blocks. The upsert is safe either way.
@@ -2716,6 +2766,7 @@ export default function DailyAttendancePage() {
             onCancel={() => {
               setManualNewVisible(false)
               setManualRow(null)
+              setManualAsRest(false)
             }}
           />
         </Modal>

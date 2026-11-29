@@ -1,0 +1,197 @@
+/* Rebuild a past month's roster from attendance (RosterRebuildDrawer). One line per day that wraps into a card on
+   a phone: the date, the row now, the punches, the row after (or the picker of a one-punch day), the reason. */
+.rebuild-choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rebuild-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rebuild-range {
+  margin: 0;
+  font-weight: 600;
+}
+
+.rebuild-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rebuild-filter {
+  align-self: flex-start;
+}
+
+.rebuild-person {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.rebuild-person-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: var(--brand-stone, #f4f1ea);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rebuild-person-name {
+  flex: 1 1 180px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rebuild-person-facts {
+  flex: 3 1 260px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rebuild-days {
+  display: flex;
+  flex-direction: column;
+}
+
+.rebuild-days > .hint {
+  margin: 8px 12px;
+}
+
+.rebuild-day {
+  display: grid;
+  grid-template-columns: 96px minmax(90px, 1fr) minmax(110px, 1fr) minmax(180px, 1.4fr) minmax(140px, 1.3fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.rebuild-day--head {
+  border: 0;
+  padding-bottom: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rebuild-day--changed .rebuild-day-new strong {
+  color: var(--accent);
+}
+
+.rebuild-day--alone {
+  opacity: 0.75;
+}
+
+.rebuild-day-date {
+  font-weight: 600;
+}
+
+.rebuild-day-punches,
+.rebuild-day-why {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A day's first-last punch range stays on one line: the column wraps between the count and the range, not inside it. */
+.rebuild-punch-range {
+  white-space: nowrap;
+}
+
+/* Under a day-to-confirm's picker: a night picked instead of the proposal, or a rest day picked for a day with a punch. */
+.rebuild-night-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.rebuild-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  bottom: 0;
+  /* above the pickers scrolling under it: a Select's chevron is positioned with z-index 1 */
+  z-index: 2;
+  padding: 12px 0 4px;
+  background: var(--mantine-color-body, #fff);
+  border-top: 1px solid var(--border);
+}
+
+/* The branch's shifts, when they are all its staffing requirements (otherwise a warning says the same, and more). */
+.rebuild-shift-list {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+/* Somebody with no punch all month: a badge by the name, a sentence under it. */
+.rebuild-nopunch {
+  margin-inline-start: 8px;
+}
+
+.rebuild-nopunch-text {
+  margin: 0 12px 8px;
+  overflow-wrap: anywhere;
+}
+
+/* The days to check, under the result's warning: each a link to Daily attendance. */
+.rebuild-done .rebuild-check-list {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}
+
+/* the links look like every other link of the app (.grid-link), not the browser's blue */
+.rebuild-done .rebuild-check-list a {
+  color: var(--accent-strong);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.rebuild-done .rebuild-check-list a:hover {
+  text-decoration: underline;
+}
+
+.rebuild-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.rebuild-done ul {
+  margin: 8px 0 0;
+  padding-inline-start: 20px;
+}
+
+@media (max-width: 640px) {
+  .rebuild-day {
+    grid-template-columns: 1fr 1fr;
+    padding: 8px 12px;
+  }
+
+  .rebuild-day-date,
+  .rebuild-day-why {
+    grid-column: 1 / -1;
+  }
+
+  .rebuild-day-new {
+    grid-column: 1 / -1;
+  }
+}

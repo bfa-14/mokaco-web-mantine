@@ -1,7 +1,7 @@
 /** Daily attendance quick filters, period shortcuts and the CSV export. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyQuickFilters, hhmmOf, periodShortcut, quickFilterCounts, toCsv } from '../src/pages/attendance/dailyFilters.ts'
+import { applyQuickFilters, dailyReads, hhmmOf, periodShortcut, quickFilterCounts, toCsv } from '../src/pages/attendance/dailyFilters.ts'
 
 const T = '2026-11-14'
 const day = (over: object) => ({
@@ -41,3 +41,13 @@ test('CSV for Excel: BOM, quoted text, numbers bare, CRLF', () => {
   assert.equal(hhmmOf(485), '8:05')
   assert.equal(hhmmOf(0), '0:00')
 })
+
+test('a link that names a person opens on that person alone, on opening as on Apply', () => {
+  // the rebuild's "days to check" link: /attendance/daily?from=2026-11-24&to=2026-11-24&view=days&employeeId=12
+  const reads = dailyReads('2026-11-24', '2026-11-24', 12, null)
+  assert.deepEqual(reads.days, ['2026-11-24', '2026-11-24', 12, undefined])
+  assert.deepEqual(reads.offRoster, { branchId: null, employeeId: 12 })
+  // nobody named: everybody, as before
+  assert.deepEqual(dailyReads('2026-11-24', '2026-11-25', null, 3).days, ['2026-11-24', '2026-11-25', undefined, 3])
+})
+
