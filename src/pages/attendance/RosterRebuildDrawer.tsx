@@ -13,6 +13,7 @@ import { formatDayLabel, periodLabel } from './attendanceFormat'
 import { companyToday } from './dayProgress'
 import {
   REST,
+  approvedAndChanging,
   blockingRequests,
   changesWith,
   choicesToSend,
@@ -22,6 +23,7 @@ import {
   dayKey,
   daysOf,
   defaultRebuildMonth,
+  notRebuiltFrom,
   pickOf,
   plannedOf,
   rebuildMonths,
@@ -37,8 +39,9 @@ import './rosterRebuild.css'
  *
  * Choose a month and a branch (or every branch), read the preview, check the days with one punch, then confirm: the
  * server writes the roster, logs every day, approves the month, works its days out again and, when asked, excuses its
- * late arrivals and early departures. Nothing is saved before the confirmation; a roster or attendance that moved
- * since the preview is refused, and the preview is opened again.
+ * late arrivals, early departures and half-day absences. Nothing is saved before the confirmation; a roster or
+ * attendance that moved since the preview is refused, and the preview is opened again. When the step after the save
+ * did not complete, the result says so plainly (excusing included) and offers "Try again"; the night finishes it too.
  *
  * The day list reads on a phone too: each day is one line that wraps — the date, now → new, the punches, the reason —
  * and a day with one punch carries its own picker.
@@ -80,6 +83,7 @@ export function RosterRebuildDrawer({
   const [confirming, setConfirming] = useState(false)
   const [committing, setCommitting] = useState(false)
   const [result, setResult] = useState<RosterRebuildResult | null>(null)
+  const [retrying, setRetrying] = useState(false)
   /** The people whose days are open; the "All days" list starts closed (a month of 60 people is long). */
   const [open, setOpen] = useState<Record<string, boolean>>({})
 
@@ -139,10 +143,26 @@ export function RosterRebuildDrawer({
     }
   }
 
+  async function retryFinish() {
+    if (!result) return
+    setRetrying(true)
+    setError(null)
+    try {
+      setResult(await rosterRebuildService.finish(result.rebuildId))
+      onDone()
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setRetrying(false)
+    }
+  }
+
   const totals = useMemo(() => (preview ? countsOf(preview.days, picks) : null), [preview, picks])
   const blocked = preview ? blockingRequests(preview.branches) : []
+  const approvedAgain = preview ? approvedAndChanging(preview.branches, preview.days, picks) : []
+  const notRebuilt = preview ? notRebuiltFrom(month, preview.summary.toDate) : null
   const whereText =
-    branch === 'all' ? t('attendance.rosterRebuild.allBranches') : branchName(Number(branch))
+    branch === 'all' ? t('attendance.rosterRebuild.allBranchesInSentence') : branchName(Number(branch))
 
   function setPick(day: RosterRebuildDay, value: string | null) {
     if (value == null) return
@@ -226,22 +246,51 @@ export function RosterRebuildDrawer({
               <strong>{t('attendance.rosterRebuild.done.title', { month: periodLabel(month) })}</strong>
               <ul>
                 <li>{t('attendance.rosterRebuild.done.changed', { count: result.daysChanged })}</li>
-                <li>{t('attendance.rosterRebuild.done.approved', { count: result.branchesApproved })}</li>
+                <li>
+                  {result.branchesApproved > 0
+                    ? t('attendance.rosterRebuild.done.approved', { count: result.branchesApproved })
+                    : t('attendance.rosterRebuild.done.approvedNone')}
+                </li>
                 {result.finished && result.excuseLateEarly && (
                   <li>{t('attendance.rosterRebuild.done.excused', { count: result.anomaliesExcused })}</li>
                 )}
-                {result.finished && !result.excuseLateEarly && result.lateEarlyLeft > 0 && (
+                {result.finished && result.lateEarlyLeft > 0 && (
                   <li>{t('attendance.rosterRebuild.done.lateLeft', { count: result.lateEarlyLeft })}</li>
                 )}
                 {result.finished && <li>{t('attendance.rosterRebuild.done.missing', { count: result.missingPunchesLeft })}</li>}
               </ul>
             </div>
-            {!result.finished && (
+            {result.finished && (result.daysToCheck ?? 0) > 0 && (
               <div className="alert alert--warning" role="status">
-                {t('attendance.rosterRebuild.done.later')}
+                {t('attendance.rosterRebuild.done.toCheck', { count: result.daysToCheck ?? 0 })}
               </div>
             )}
-            <Button onClick={onClose}>{t('common.close')}</Button>
+            {!result.finished && (
+              <div className="alert alert--warning" role="alert">
+                <p style={{ margin: 0 }}>{t('attendance.rosterRebuild.done.notFinished')}</p>
+                {result.excuseLateEarly && (
+                  <p style={{ margin: '4px 0 0' }}>
+                    <strong>{t('attendance.rosterRebuild.done.notExcused')}</strong>
+                  </p>
+                )}
+                <p style={{ margin: '4px 0 0' }}>{t('attendance.rosterRebuild.done.retryHint')}</p>
+              </div>
+            )}
+            {error && (
+              <div className="alert alert--error" role="alert">
+                {error}
+              </div>
+            )}
+            <div className="rebuild-confirm-actions">
+              {!result.finished && (
+                <Button onClick={() => void retryFinish()} disabled={retrying}>
+                  {retrying ? t('attendance.rosterRebuild.done.retrying') : t('attendance.rosterRebuild.done.retry')}
+                </Button>
+              )}
+              <Button variant={result.finished ? 'filled' : 'default'} onClick={onClose} disabled={retrying}>
+                {t('common.close')}
+              </Button>
+            </div>
           </div>
         ) : (
           <>
@@ -304,6 +353,11 @@ export function RosterRebuildDrawer({
                     to: formatDayLabel(preview.summary.toDate),
                   })}
                 </p>
+                {notRebuilt && preview.days.length > 0 && (
+                  <div className="alert alert--warning">
+                    {t('attendance.rosterRebuild.notRebuilt', { from: formatDayLabel(notRebuilt) })}
+                  </div>
+                )}
                 <div className="rebuild-totals">
                   <span className="badge badge--late">{t('attendance.rosterRebuild.summary.changed', { count: totals.changed })}</span>
                   <span className="badge badge--muted">
@@ -333,10 +387,14 @@ export function RosterRebuildDrawer({
                 ))}
                 {preview.summary.payrollRunStatus && (
                   <div className="alert alert--warning">
-                    {t('attendance.rosterRebuild.payroll', { status: preview.summary.payrollRunStatus })}
+                    {t('attendance.rosterRebuild.payroll', {
+                      status: t(`attendance.rosterRebuild.payrollStatus.${preview.summary.payrollRunStatus}`, {
+                        defaultValue: preview.summary.payrollRunStatus,
+                      }),
+                    })}
                   </div>
                 )}
-                {preview.branches.some((b) => b.monthStatus === 'Approved') && (
+                {approvedAgain.length > 0 && (
                   <div className="alert alert--warning">{t('attendance.rosterRebuild.approvedAlready')}</div>
                 )}
                 {preview.days.length === 0 && <p className="hint">{t('attendance.rosterRebuild.nobody')}</p>}

@@ -1494,6 +1494,28 @@ export default function RosterPage() {
     return classes.length > 0 ? classes.join(' ') : undefined
   }
 
+
+  /* Script 125: the month's roster rebuilt from the punches. Shown to whoever holds ROSTER_REBUILD (Owner and Admin
+     always), in the managers' toolbar or on its own. */
+  const rebuildButton = canRebuild ? (
+    <Tooltip
+      label={draft.active ? t('attendance.roster.auto.disabled.draftOpen') : t('attendance.rosterRebuild.buttonHint')}
+      withArrow
+      multiline
+      w={300}
+    >
+      <span>
+        <Button
+          variant="subtle"
+          leftSection={<IconCalendarCheck size={16} />}
+          onClick={() => setRebuildOpen(true)}
+          disabled={draft.active}
+        >
+          {t('attendance.rosterRebuild.button')}
+        </Button>
+      </span>
+    </Tooltip>
+  ) : null
   return (
     <div>
       <div className="page-head">
@@ -1703,27 +1725,11 @@ export default function RosterPage() {
               </span>
             </Tooltip>
             {/* Script 125: the month's roster rebuilt from the punches, previewed first, then approved. */}
-            {canRebuild && (
-              <Tooltip
-                label={draft.active ? t('attendance.roster.auto.disabled.draftOpen') : t('attendance.rosterRebuild.buttonHint')}
-                withArrow
-                multiline
-                w={300}
-              >
-                <span>
-                  <Button
-                    variant="subtle"
-                    leftSection={<IconCalendarCheck size={16} />}
-                    onClick={() => setRebuildOpen(true)}
-                    disabled={draft.active}
-                  >
-                    {t('attendance.rosterRebuild.button')}
-                  </Button>
-                </span>
-              </Tooltip>
-            )}
+            {rebuildButton}
           </div>
         )}
+        {/* ROSTER_REBUILD without ATTENDANCE_MANAGE (a role given only this on the Roles page): the button alone. */}
+        {!canManage && rebuildButton && <div className="filter-spacer">{rebuildButton}</div>}
       </div>
 
       {/* Whether this month has been SIGNED FOR, and the one button that asks for it. Above the

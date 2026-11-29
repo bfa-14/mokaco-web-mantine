@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   REST,
+  approvedAndChanging,
   blockingRequests,
   changesWith,
   choicesToSend,
@@ -14,6 +15,7 @@ import {
   dayKey,
   daysOf,
   defaultRebuildMonth,
+  notRebuiltFrom,
   pickOf,
   plannedOf,
   rebuildMonths,
@@ -142,4 +144,30 @@ test('times read as the clock', () => {
   assert.equal(clock('2026-11-03T08:05:00'), '08:05')
   assert.equal(clock('22:00:00'), '22:00')
   assert.equal(clock(null), '')
+})
+
+test('older months can be chosen too: three years back by default', () => {
+  const months = rebuildMonths('2026-12-01')
+  assert.equal(months.length, 36)
+  assert.equal(months[0], '2026-11')
+  assert.equal(months[35], '2023-12')
+})
+
+test('a month still running is rebuilt up to yesterday; the days after it are named, a finished month has none', () => {
+  assert.equal(notRebuiltFrom('2026-11', '2026-11-28'), '2026-11-29')
+  assert.equal(notRebuiltFrom('2026-11', '2026-11-29T00:00:00'), '2026-11-30')
+  assert.equal(notRebuiltFrom('2026-11', '2026-11-30'), null)
+  assert.equal(notRebuiltFrom('2026-02', '2026-02-28'), null)
+  assert.equal(notRebuiltFrom('2028-02', '2028-02-28'), '2028-02-29')
+})
+
+test('"approved again" is said only of an approved branch whose roster changes, with the picks', () => {
+  const approved = { branchId: 1, branchName: 'Hamra', monthStatus: 'Approved', openRequestId: null, employees: 1, changedDays: 0, toConfirm: 1 }
+  const draft = { ...approved, branchId: 2, branchName: 'Verdun', monthStatus: 'Draft' }
+  // branch 1 only has a one-punch day kept as proposed: nothing changes, nothing is approved again
+  assert.deepEqual(approvedAndChanging([approved, draft], [onePunchSame], {}), [])
+  // picking a rest day for it changes the approved branch
+  assert.deepEqual(approvedAndChanging([approved, draft], [onePunchSame], { [dayKey(onePunchSame)]: REST }), [approved])
+  // a change in a branch that is not approved is not "approved again"
+  assert.deepEqual(approvedAndChanging([approved, draft], [{ ...otherShift, branchId: 2 }], {}), [])
 })

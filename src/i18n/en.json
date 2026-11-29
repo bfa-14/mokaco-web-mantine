@@ -1651,15 +1651,15 @@
         "Rest": "No punch: a rest day"
       },
       "empty": "No day to show here.",
-      "excuse": "Excuse all late arrivals and early departures of this month",
+      "excuse": "Excuse all late arrivals, early departures and half-day absences of this month",
       "excuseHint": "Missing punches are not excused: they stay on the Anomalies page to decide.",
       "commit": "Rebuild and approve…",
       "confirm": {
         "title": "Rebuild and approve {{month}}?",
         "body_one": "{{count}} day of {{branch}} will change, and the month will be approved.",
         "body_other": "{{count}} days of {{branch}} will change, and the month will be approved.",
-        "excuse": "Late arrivals and early departures of the month will be excused.",
-        "noExcuse": "Late arrivals and early departures stay to decide.",
+        "excuse": "Late arrivals, early departures and half-day absences of the month will be excused.",
+        "noExcuse": "Late arrivals, early departures and half-day absences stay to decide.",
         "go": "Rebuild and approve",
         "running": "Rebuilding…"
       },
@@ -1667,15 +1667,30 @@
         "title": "The roster of {{month}} is rebuilt",
         "changed_one": "{{count}} day changed.",
         "changed_other": "{{count}} days changed.",
-        "approved_one": "{{count}} month approved.",
-        "approved_other": "{{count}} months approved.",
-        "excused_one": "{{count}} late arrival or early departure excused.",
-        "excused_other": "{{count}} late arrivals or early departures excused.",
-        "lateLeft_one": "{{count}} late arrival or early departure is still to decide.",
-        "lateLeft_other": "{{count}} late arrivals or early departures are still to decide.",
         "missing_one": "{{count}} missing punch is still to decide.",
         "missing_other": "{{count}} missing punches are still to decide.",
-        "later": "The roster is saved and approved. Attendance will be worked out again tonight."
+        "approved_one": "Month approved for {{count}} branch.",
+        "approved_other": "Month approved for {{count}} branches.",
+        "approvedNone": "The month was already approved: nothing new to approve.",
+        "excused_one": "{{count}} late arrival, early departure or half-day absence excused.",
+        "excused_other": "{{count}} late arrivals, early departures or half-day absences excused.",
+        "lateLeft_one": "{{count}} late arrival, early departure or half-day absence is still to decide.",
+        "lateLeft_other": "{{count}} late arrivals, early departures or half-day absences are still to decide.",
+        "toCheck_one": "{{count}} day counts its punches differently from the preview: check it on Daily attendance.",
+        "toCheck_other": "{{count}} days count their punches differently from the preview: check them on Daily attendance.",
+        "notFinished": "The roster is saved and approved, but attendance was not worked out again yet.",
+        "notExcused": "Late arrivals, early departures and half-day absences were NOT excused yet.",
+        "retryHint": "Try again now, or it is done tonight.",
+        "retry": "Try again",
+        "retrying": "Trying again…"
+      },
+      "allBranchesInSentence": "all branches",
+      "notRebuilt": "The days from {{from}} to the end of the month are not rebuilt: the month is approved with them as they are.",
+      "payrollStatus": {
+        "Draft": "draft",
+        "Approved": "approved",
+        "Locked": "locked",
+        "Paid": "paid"
       }
     },
     "reports": {

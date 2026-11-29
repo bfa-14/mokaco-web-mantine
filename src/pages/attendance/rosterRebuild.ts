@@ -30,7 +30,7 @@ function pad(n: number): string {
  * The months that can be rebuilt, newest first: those whose 1st is yesterday or earlier (Beirut's `today`,
  * 'yyyy-MM-dd'). On the 1st of a month the month before is the newest one.
  */
-export function rebuildMonths(today: string, count = 12): string[] {
+export function rebuildMonths(today: string, count = 36): string[] {
   const [y, m, d] = today.slice(0, 10).split('-').map(Number)
   let year = y
   let month = d > 1 ? m : m - 1
@@ -44,6 +44,32 @@ export function rebuildMonths(today: string, count = 12): string[] {
     month -= 1
   }
   return months
+}
+
+/**
+ * The first day a rebuild of `month` leaves as it is, 'yyyy-MM-dd': the day after `toDate` while the month is still
+ * running (only the days up to yesterday are rebuilt, but the whole month is approved); null once it is over.
+ */
+export function notRebuiltFrom(month: string, toDate: string): string | null {
+  const [y, m] = month.slice(0, 7).split('-').map(Number)
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const [ty, tm, td] = toDate.slice(0, 10).split('-').map(Number)
+  if (ty !== y || tm !== m || td >= lastDay) return null
+  return `${y}-${pad(m)}-${pad(td + 1)}`
+}
+
+/**
+ * The branches already approved whose roster the rebuild changes (with the picks): only those are "approved again".
+ * A branch that is approved and does not change keeps its approval as it was.
+ */
+export function approvedAndChanging(
+  branches: readonly RosterRebuildBranch[],
+  days: readonly RosterRebuildDay[],
+  picks: RebuildPicks,
+): RosterRebuildBranch[] {
+  return branches.filter(
+    (b) => b.monthStatus === 'Approved' && days.some((d) => d.branchId === b.branchId && changesWith(d, picks)),
+  )
 }
 
 /** The month the drawer opens on: the page's month when it can be rebuilt, else the newest that can. */

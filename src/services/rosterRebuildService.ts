@@ -25,4 +25,8 @@ export const rosterRebuildService = {
       method: 'POST',
       body: JSON.stringify(request),
     }),
+
+  /** "Try again" after a commit whose result said `finished: false`: works the month out again and excuses when asked. */
+  finish: (rebuildId: number) =>
+    apiRequest<RosterRebuildResult>(`/api/roster/rebuild/${rebuildId}/finish`, { method: 'POST' }),
 }

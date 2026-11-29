@@ -132,10 +132,18 @@ export interface RosterRebuildResult {
   branchesApproved: number
   branches: number
   excuseLateEarly: boolean
-  /** False: saved and approved, but the days are worked out again tonight (the result counts are then 0). */
+  /**
+   * False: saved and approved, but the step after it (working the days out again, then excusing) did not complete; the
+   * counts below are then 0. "Try again" calls `finish`; the nightly job also finishes it.
+   */
   finished: boolean
   daysRederived: number
   anomaliesExcused: number
   lateEarlyLeft: number
   missingPunchesLeft: number
+  /** Days whose punches the attendance places differently from the preview (0 expected; null = not checked). */
+  daysToCheck: number | null
+  /** The days the run covered: the 1st to yesterday in a month still running. */
+  fromDate: string
+  toDate: string
 }
