@@ -16,8 +16,8 @@ import type {
 } from '../../types/payroll'
 import { dateTime } from '../workflow/workflowFormat'
 import {
-  amountAbove, basisKey, canAddComponent, defaultInStatutoryBase, editEffect, effectKey, effectLimit, keepsZeroLine, readEdit,
-  seenAmount, STATUTORY_CODES,
+  amountAbove, basisKey, canAddComponent, defaultInStatutoryBase, editEffect, effectKey, effectLimit, firstChange, keepsZeroLine,
+  movesStatutoryBase, readEdit, runBasisMark, seenAmount, STATUTORY_CODES,
 } from './payrollEdits'
 
 export const money = (v: number | null | undefined) =>
@@ -153,6 +153,8 @@ export function LineEditModal(props: {
   onDone: (result: PayrollChangeResult) => void
   /** The payslip pays the reader (the Owner or the Admin): the change is marked red for the Owner. */
   ownPay?: boolean
+  /** NSSF or income tax on this payslip was set by hand (still in force). */
+  statutoryEdited?: boolean
 }) {
   const { t } = useTranslation()
   const phone = useIsPhone()
@@ -228,6 +230,10 @@ export function LineEditModal(props: {
         <TextInput label={`${t('payroll.edit.newAmount')} (${currency})`} value={raw} inputMode="decimal" disabled={busy}
           error={raw.trim() !== '' && !amountOk ? t('payroll.edit.amountInvalid') : undefined}
           onChange={(e) => { const v = e.currentTarget.value; setRaw(v) }} />
+        {/* a line in the NSSF and tax base moves their computed figure: a statutory figure set by hand must then be kept again */}
+        {props.statutoryEdited && movesStatutoryBase(sourceType, code, edit?.inStatutoryBase) && (
+          <div className="pr-muted">{t('payroll.edit.statutoryMoves')}</div>
+        )}
         {effect && (
           <div className={above ? 'pr-red-note' : 'pr-muted'}>
             {effectText(t, effect, parsed ?? 0, sourceLimit, currency)}
@@ -278,6 +284,8 @@ export function AddLineModal(props: {
   onDone: (result: PayrollChangeResult) => void
   /** The payslip pays the reader (the Owner or the Admin): the line is marked red for the Owner. */
   ownPay?: boolean
+  /** NSSF or income tax on this payslip was set by hand (still in force). */
+  statutoryEdited?: boolean
 }) {
   const { t } = useTranslation()
   const phone = useIsPhone()
@@ -338,6 +346,9 @@ export function AddLineModal(props: {
         {ct && !statutory && props.runType !== 'Supplemental' && (
           <Checkbox label={t('payroll.edit.inBase')} checked={counts} disabled={busy}
             onChange={(e) => { const v = e.currentTarget.checked; setInBase(v) }} />
+        )}
+        {ct && !statutory && props.runType !== 'Supplemental' && counts && props.statutoryEdited && (
+          <div className="pr-muted">{t('payroll.edit.statutoryMoves')}</div>
         )}
         {!statutory && (
           <TextInput label={t('payroll.edit.label')} value={label} maxLength={200} disabled={busy}
@@ -415,7 +426,22 @@ function Reason({ text }: { text: string | null | undefined }) {
   return text ? <div className="pr-change-reason"><bdi>“{text}”</bdi></div> : null
 }
 
-export function EditRowView({ e, runStatus, link }: { e: LineEditRow; runStatus: string | null | undefined; link: boolean }) {
+/** The first save of an edit saved again since (a Keep, a new figure): who first changed it, from what, to what, why. */
+export function FirstChange({ e, log }: { e: LineEditRow; log: readonly EditLogRow[] | null | undefined }) {
+  const { t } = useTranslation()
+  const first = firstChange(e, log)
+  if (!first) return null
+  return (
+    <div className="pr-muted">
+      {t('payroll.changes.firstChange', {
+        by: iso(first.actedByName), at: iso(dateTime(first.actedAtUtc)), from: money(first.oldAmount), to: money(first.newAmount),
+        currency: first.currencyCode ?? e.currencyCode,
+      })}{' '}<bdi>“{first.reason}”</bdi>
+    </div>
+  )
+}
+
+export function EditRowView({ e, runStatus, link, log }: { e: LineEditRow; runStatus: string | null | undefined; link: boolean; log?: readonly EditLogRow[] }) {
   const { t } = useTranslation()
   const { effect, red, grey, done, limit } = readEdit(e, runStatus)
   const before = e.computedAtEdit ?? e.computedAmount
@@ -436,6 +462,7 @@ export function EditRowView({ e, runStatus, link }: { e: LineEditRow; runStatus:
       {e.state === 'Changed' && <div className="pr-red-text">{t('payroll.edit.changed', { from: money(e.computedAtEdit), to: money(e.computedAmount) })}</div>}
       <Reason text={e.reason} />
       <ByLine who={e.editedByName} at={e.editedAtUtc} byPersonPaid={e.byPersonPaid} />
+      <FirstChange e={e} log={log} />
     </li>
   )
 }
@@ -467,12 +494,14 @@ export function RunChangesList({ changes, link = true, history = false }: { chan
       ) : (
         <ul className="pr-change-list">
           {run?.payBasis === 'Full' && (
-            <li className={run.basisSetByIsPaid ? 'pr-change pr-change-red' : 'pr-change'}>
+            <li className={runBasisMark(run) === 'red' ? 'pr-change pr-change-red' : 'pr-change'}>
               <div className="pr-change-head"><b>{t('payroll.changes.runOnFull')}</b></div>
               <div>{t('payroll.basis.fullHint')}</div>
               <Reason text={run.basisReason} />
               <ByLine who={run.basisSetByName} at={run.basisSetAtUtc} />
-              {run.basisSetByIsPaid && <div className="pr-red-text">{t('payroll.basis.setByPaid', { name: run.basisSetByName ?? '' })}</div>}
+              {/* red only when the setter gained from it; that they are paid by the run too is a plain note */}
+              {runBasisMark(run) === 'red' && <div className="pr-red-text">{t('payroll.basis.setByGains', { name: iso(run.basisSetByName) })}</div>}
+              {runBasisMark(run) === 'note' && <div className="pr-muted">{t('payroll.basis.alsoPaid', { name: iso(run.basisSetByName) })}</div>}
             </li>
           )}
           {changes.employees.map((p) => (
@@ -486,7 +515,7 @@ export function RunChangesList({ changes, link = true, history = false }: { chan
               <ByLine who={p.setByName} at={p.setAtUtc} byPersonPaid={p.byPersonPaid} />
             </li>
           ))}
-          {changes.edits.map((e) => <EditRowView key={e.lineEditId} e={e} runStatus={run?.status} link={link} />)}
+          {changes.edits.map((e) => <EditRowView key={e.lineEditId} e={e} runStatus={run?.status} link={link} log={changes.log} />)}
         </ul>
       )}
       {history && changes.log.length > 0 && (

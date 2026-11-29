@@ -1,6 +1,7 @@
 /* src/pages/payroll/PayslipPage.tsx — the document, on screen and on paper. */
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ActionIcon, Button, Select, TextInput } from '@mantine/core'
 import { IconPencil, IconPrinter } from '@tabler/icons-react'
@@ -15,48 +16,46 @@ import type {
   LineEditRow, PayrollChangeResult, PayrollComponentType, PayslipChanges, PayslipDetail, PayslipLine, PayslipShortDays,
 } from '../../types/payroll'
 import { dateTime } from '../workflow/workflowFormat'
-import { basisKey, canEditLines, canSetBasis, ownChangeBlocked, payslipBasisNote, readEdit } from './payrollEdits'
+import { basisKey, canEditLines, canSetBasis, hasStatutoryEdit, ownChangeBlocked, payslipBasisNote, readEdit } from './payrollEdits'
 import type { LineEditTarget } from './payrollChangeUi'
-import { AddLineModal, BasisModal, effectText, iso, LineEditModal, money, PutBackModal, showChangeResult } from './payrollChangeUi'
+import { AddLineModal, BasisModal, effectText, FirstChange, iso, LineEditModal, money, PutBackModal, showChangeResult } from './payrollChangeUi'
 import { isShortDaysLine, listDiffersFromLine } from './payslipShortDays'
 import { formatDayLabel, formatMinutes, formatTime, statusText } from '../attendance/attendanceFormat'
 import { fmtLocalDate } from '../hr/hrFormat'
 import { canRecordPayment } from './payrollRunRules'
 import './payroll.css'
 
-const METHODS = ['Bank', 'Cash']
+const METHODS = ['Bank', 'Cash'] as const
 const fmt = (v: number | null | undefined) =>
   v == null ? '—' : v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 const CATEGORY_ORDER: PayslipLine['category'][] = ['Earning', 'Deduction', 'EmployerCost']
-const CATEGORY_TITLES: Record<PayslipLine['category'], string> = {
-  Earning: 'Earnings',
-  Deduction: 'Deductions',
-  EmployerCost: 'Employer cost (not part of net pay)',
-}
 
 /** Where a line's source can be inspected. Request-backed types get a badge; advance/adjustment link to
  *  their admin pages — for a PAYROLL_VIEW reader only: an employee reading their own payslip cannot open
  *  them, so they get the same words without a link that would end on No access. */
-function sourceBadge(l: PayslipLine, period: string, canLink: boolean, addedWord: string) {
+function sourceBadge(l: PayslipLine, period: string, canLink: boolean, t: TFunction) {
   switch (l.sourceType) {
     // script 128: a line HR added by hand - "Added" for payroll readers only; the employee reads final figures, never
     // an edit mark (O5)
-    case 'Manual': return canLink ? <span className="pr-src">{addedWord}</span> : null
+    case 'Manual': return canLink ? <span className="pr-src">{t('payroll.edit.added')}</span> : null
     case 'Advance':
       return canLink
-        ? <Link className="pr-src" to="/payroll/advances">advance #{l.sourceId}</Link>
-        : <span className="pr-src">advance #{l.sourceId}</span>
+        ? <Link className="pr-src" to="/payroll/advances">{t('payroll.slip.src.advance', { id: l.sourceId })}</Link>
+        : <span className="pr-src">{t('payroll.slip.src.advance', { id: l.sourceId })}</span>
     case 'Adjustment':
       return canLink
-        ? <Link className="pr-src" to={`/payroll/adjustments?period=${period}`}>adjustment #{l.sourceId}</Link>
-        : <span className="pr-src">adjustment #{l.sourceId}</span>
-    case 'Salary': return <span className="pr-src">salary</span>
-    case 'Statutory': return <span className="pr-src">statutory</span>
-    case 'Attendance': return <span className="pr-src">attendance</span>
-    default:
+        ? <Link className="pr-src" to={`/payroll/adjustments?period=${period}`}>{t('payroll.slip.src.adjustment', { id: l.sourceId })}</Link>
+        : <span className="pr-src">{t('payroll.slip.src.adjustment', { id: l.sourceId })}</span>
+    case 'Salary':
+    case 'Statutory':
+    case 'Attendance':
+      return <span className="pr-src">{t(`payroll.slip.src.${l.sourceType}`)}</span>
+    default: {
       // Holiday work, the leave balance paid on termination… come from the month, not from one record: no '#'.
-      return <span className="pr-src">{l.sourceType.toLowerCase()}{l.sourceId != null ? ` #${l.sourceId}` : ''}</span>
+      const source = t(`payroll.slip.src.${l.sourceType}`, { defaultValue: l.sourceType.toLowerCase() })
+      return <span className="pr-src">{l.sourceId != null ? t('payroll.slip.src.withId', { source, id: l.sourceId }) : source}</span>
+    }
   }
 }
 
@@ -234,6 +233,8 @@ export default function PayslipPage() {
   /** Edits with no line now: saved and waiting for the regenerate, or no longer matching a line (not applied). */
   const lineless = edits.filter((e) => e.payslipLineId == null && !removed.includes(e))
   const codesOnPayslip = useMemo(() => (changes?.lineKeys ?? []).map((k) => k.componentCode), [changes])
+  /** NSSF or income tax set by hand on this payslip: a change to a line in their base must say it moves them. */
+  const statutoryEdited = hasStatutoryEdit(edits)
   const cols = mayEdit ? 8 : 7
 
   const onDone = (result: PayrollChangeResult) => {
@@ -268,6 +269,7 @@ export default function PayslipPage() {
             : <>{t('payroll.edit.subRow', { from: money(e.computedAtEdit ?? e.computedAmount), to: money(e.newAmount), by: iso(e.editedByName), at: iso(dateTime(e.editedAtUtc)), reason: iso(`“${e.reason}”`) })}</>}
           {e.byPersonPaid && <> · <span className="pr-red-text">{t('payroll.changes.byPersonPaid')}</span></>}
           <div className="pr-muted">{effectText(t, effect, e.newAmount, limit, e.currencyCode, done)}</div>
+          <FirstChange e={e} log={changes?.log} />
           {e.state === 'Waiting' && <div className="pr-red-text">{t('payroll.edit.waiting')}</div>}
           {e.state === 'Changed' && (
             <div className="pr-red-text">
@@ -286,9 +288,9 @@ export default function PayslipPage() {
 
 
   if (!p) {
-    return <div><div className="page-head"><h1 className="page-title">Payslip</h1></div>
+    return <div><div className="page-head"><h1 className="page-title">{t('payroll.slip.title')}</h1></div>
       {error ? <div className="wf-balance-warn">{error}</div>
-        : gone ? <div className="wf-balance-warn">{t('payroll.edit.payslipGone')}</div> : <p>Loading…</p>}</div>
+        : gone ? <div className="wf-balance-warn">{t('payroll.edit.payslipGone')}</div> : <p>{t('payroll.run.loading')}</p>}</div>
   }
 
   const basisNote = payslipBasisNote(p.payBasis, p.runBasis)
@@ -299,13 +301,13 @@ export default function PayslipPage() {
           <h1 className="page-title">{p.employeeName} · {p.periodYearMonth}</h1>
           <p className="page-subtitle">
             {canViewPayroll
-              ? <Link to={`/payroll/runs/${p.payrollRunId}`}>Run {p.periodYearMonth}</Link>
-              : <>Run {p.periodYearMonth}</>} · {p.runStatus}
+              ? <Link to={`/payroll/runs/${p.payrollRunId}`}>{t('payroll.slip.runLink', { period: p.periodYearMonth })}</Link>
+              : <>{t('payroll.slip.runLink', { period: p.periodYearMonth })}</>} · {t(`payroll.status.${p.runStatus}`, { defaultValue: p.runStatus })}
           </p>
         </div>
         <div className="page-head-actions">
           <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>
-            Print
+            {t('common.report.print')}
           </Button>
         </div>
       </div>
@@ -341,20 +343,20 @@ export default function PayslipPage() {
             <div className="pr-doc-name">{p.employeeName}</div>
             <div>{p.positionTitle} · {p.branchName}</div>
             <div className="pr-muted">
-              NSSF {p.nssfNumber ?? '—'} · hired {p.hireDate.slice(0, 10)}
+              {t('payroll.slip.headLine', { nssf: iso(p.nssfNumber ?? '—'), date: iso(p.hireDate.slice(0, 10)) })}
             </div>
           </div>
           <div className="pr-doc-period">
-            <div>Payslip · {p.periodYearMonth}</div>
-            {p.lockedAt && <div className="pr-muted">Approved &amp; locked {fmtLocalDate(p.lockedAt)}</div>}
+            <div>{t('payroll.slip.docTitle', { period: p.periodYearMonth })}</div>
+            {p.lockedAt && <div className="pr-muted">{t('payroll.slip.approvedLocked', { date: iso(fmtLocalDate(p.lockedAt)) })}</div>}
           </div>
         </div>
 
         <div className="pr-doc-att">
-          Worked {fmt(p.paidDayFraction)} day(s)
-          {p.paidLeaveDays ? <> · {fmt(p.paidLeaveDays)} paid leave</> : null}
-          {p.unpaidLeaveDays ? <> · {fmt(p.unpaidLeaveDays)} unpaid</> : null}
-          {p.overtimeMinutes ? <> · {p.overtimeMinutes} OT min</> : null}
+          {t('payroll.slip.daysWorked', { days: iso(fmt(p.paidDayFraction)) })}
+          {p.paidLeaveDays ? <> · {t('payroll.slip.paidLeave', { days: iso(fmt(p.paidLeaveDays)) })}</> : null}
+          {p.unpaidLeaveDays ? <> · {t('payroll.slip.unpaidLeave', { days: iso(fmt(p.unpaidLeaveDays)) })}</> : null}
+          {p.overtimeMinutes ? <> · {t('payroll.slip.overtime', { minutes: p.overtimeMinutes })}</> : null}
         </div>
         {/* SCRIPT 128: the one neutral sentence about the pay basis - everyone reads it, it prints, never a reason */}
         {basisNote && <div className="pr-basis-note">{t(`payroll.basis.${basisNote}`)}</div>}
@@ -368,12 +370,13 @@ export default function PayslipPage() {
           if (rows.length === 0 && removedHere.length === 0) return null
           return (
             <div key={cat} className="pr-lines-block">
-              <div className="pr-card-title">{CATEGORY_TITLES[cat]}</div>
+              <div className="pr-card-title">{t(`payroll.slip.category.${cat}`)}</div>
               <div className="pr-lines-scroll">
               <table className="pr-lines">
                 <thead>
-                  <tr><th>Component</th><th>Detail</th><th className="num">Qty</th>
-                      <th className="num">Rate</th><th className="num">Amount</th><th>Ccy</th><th className="no-print">Source</th>
+                  <tr><th>{t('payroll.slip.col.component')}</th><th>{t('payroll.slip.col.detail')}</th><th className="num">{t('payroll.slip.col.qty')}</th>
+                      <th className="num">{t('payroll.slip.col.rate')}</th><th className="num">{t('payroll.slip.col.amount')}</th><th>{t('payroll.slip.col.ccy')}</th>
+                      <th className="no-print">{t('payroll.slip.col.source')}</th>
                       {mayEdit && <th className="no-print" aria-label={t('payroll.edit.title')} />}</tr>
                 </thead>
                 <tbody>
@@ -407,7 +410,7 @@ export default function PayslipPage() {
                       <td className="num">{l.unitAmount != null ? fmt(l.unitAmount) : ''}</td>
                       <td className="num">{fmt(l.amount)}</td>
                       <td>{l.currencyCode}</td>
-                      <td className="no-print">{sourceBadge(l, p.periodYearMonth, canViewPayroll, t('payroll.edit.added'))}</td>
+                      <td className="no-print">{sourceBadge(l, p.periodYearMonth, canViewPayroll, t)}</td>
                       {mayEdit && (
                         <td className="no-print">
                           {key && (
@@ -478,29 +481,33 @@ export default function PayslipPage() {
         <table className="pr-totals pr-doc-totals">
           <thead><tr><th />{currencies.map((c) => <th key={c}>{c}</th>)}</tr></thead>
           <tbody>
-            <tr><td>Gross</td>
+            <tr><td>{t('payroll.run.gross')}</td>
               {currencies.map((c) => <td key={c}>{fmt(c === 'USD' ? p.grossUsd : c === 'LBP' ? p.grossLbp : 0)}</td>)}</tr>
-            <tr><td>Deductions</td>
+            <tr><td>{t('payroll.run.deductions')}</td>
               {currencies.map((c) => <td key={c}>{fmt(c === 'USD' ? p.deductionsUsd : c === 'LBP' ? p.deductionsLbp : 0)}</td>)}</tr>
-            <tr className="pr-totals-net"><td>Net pay</td>
+            <tr className="pr-totals-net"><td>{t('payroll.mine.net')}</td>
               {currencies.map((c) => <td key={c}><b>{fmt(c === 'USD' ? p.netUsd : c === 'LBP' ? p.netLbp : 0)}</b></td>)}</tr>
           </tbody>
         </table>
-        <div className="pr-muted">≈ {fmt(p.netPrimary)} comparable, at the run's frozen rate</div>
+        <div className="pr-muted">{t('payroll.slip.comparable', { amount: iso(fmt(p.netPrimary)) })}</div>
 
         {p.paidAt ? (
-          <div className="pr-paid">Paid by {p.paymentMethod}
-            {p.paymentReference ? <> · ref {p.paymentReference}</> : null} · {fmtLocalDate(p.paidAt)}</div>
+          <div className="pr-paid">
+            {t(p.paymentReference ? 'payroll.slip.paidRef' : 'payroll.slip.paid', {
+              method: t(`payroll.mine.method.${p.paymentMethod}`, { defaultValue: p.paymentMethod ?? '' }),
+              ref: iso(p.paymentReference), date: iso(fmtLocalDate(p.paidAt)),
+            })}
+          </div>
         ) : canRecordPayment(canApprove, p.runStatus, p.paidAt) ? (
           <div className="pr-payment no-print">
-            <div className="pr-card-title">Record payment</div>
+            <div className="pr-card-title">{t('payroll.slip.recordPayment')}</div>
             <div className="pr-actions">
-              <Select data={METHODS} value={method} w={110} allowDeselect={false}
+              <Select data={METHODS.map((m) => ({ value: m, label: t(`payroll.slip.methodOption.${m}`) }))} value={method} w={140} allowDeselect={false}
                 onChange={(v) => setMethod((v as 'Bank' | 'Cash') ?? 'Bank')} />
-              <TextInput value={reference} w={200} placeholder="Reference (optional)"
+              <TextInput value={reference} w={200} placeholder={t('payroll.slip.reference')}
                 onChange={(e) => setReference(e.currentTarget.value)} />
               <Button disabled={busy} onClick={() => void recordPayment()}>
-                {busy ? 'Saving…' : 'Record payment'}
+                {busy ? t('common.saving') : t('payroll.slip.recordPayment')}
               </Button>
             </div>
             {error && <div className="wf-balance-warn">{error}</div>}
@@ -511,26 +518,26 @@ export default function PayslipPage() {
             rather than a print-only afterthought — what is on screen is what comes out.
 
             The two currencies are named separately and only when non-zero: a payslip in USD alone
-            must read "— 500.00 USD.", never "— 500.00 USD and 0.00 LBP", and the joining word has
-            to change with it, which is why the LBP clause chooses its own prefix. */}
+            must read "— 500.00 USD.", never "— 500.00 USD and 0.00 LBP" - so there are four whole
+            sentences (none, USD, LBP, both), each translated as one, rather than joined pieces. */}
         <div className="pr-sign">
           <div>
-            I confirm receiving my salary for {p.periodYearMonth} as detailed above
-            {p.netUsd > 0 && <> — {fmt(p.netUsd)} USD</>}
-            {p.netLbp > 0 && <> {p.netUsd > 0 ? 'and' : '—'} {fmt(p.netLbp)} LBP</>}.
+            {t(`payroll.slip.receipt.${p.netUsd > 0 && p.netLbp > 0 ? 'both' : p.netUsd > 0 ? 'usd' : p.netLbp > 0 ? 'lbp' : 'none'}`, {
+              period: p.periodYearMonth, usd: iso(fmt(p.netUsd)), lbp: iso(fmt(p.netLbp)),
+            })}
           </div>
           <div className="pr-sign-row">
             <div className="pr-sign-cell">
               <div className="pr-sign-line" />
-              <div className="pr-sign-label">Employee signature — {p.employeeName}</div>
+              <div className="pr-sign-label">{t('payroll.slip.signEmployee', { name: iso(p.employeeName) })}</div>
             </div>
             <div className="pr-sign-cell">
               <div className="pr-sign-line" />
-              <div className="pr-sign-label">Date received</div>
+              <div className="pr-sign-label">{t('payroll.slip.signDate')}</div>
             </div>
             <div className="pr-sign-cell">
               <div className="pr-sign-line" />
-              <div className="pr-sign-label">Paid out by (name &amp; signature)</div>
+              <div className="pr-sign-label">{t('payroll.slip.signPaidBy')}</div>
             </div>
           </div>
         </div>
@@ -539,12 +546,13 @@ export default function PayslipPage() {
       {/* script 128: the dialogs, each mounted only while open so it starts afresh */}
       {editTarget && (
         <LineEditModal opened onClose={() => setEditTarget(null)} runId={p.payrollRunId} employeeId={p.employeeId}
-          target={editTarget} onDone={onDone} ownPay={Boolean(info?.isViewerOwn)} />
+          target={editTarget} onDone={onDone} ownPay={Boolean(info?.isViewerOwn)} statutoryEdited={statutoryEdited} />
       )}
       {putBack && <PutBackModal opened onClose={() => setPutBack(null)} edit={putBack} onDone={onDone} />}
       {addOpen && info && (
         <AddLineModal opened onClose={() => setAddOpen(false)} runId={p.payrollRunId} employeeId={p.employeeId} runType={info.runType}
-          componentTypes={componentTypes} codesOnPayslip={codesOnPayslip} onDone={onDone} ownPay={info.isViewerOwn} />
+          componentTypes={componentTypes} codesOnPayslip={codesOnPayslip} onDone={onDone} ownPay={info.isViewerOwn}
+          statutoryEdited={statutoryEdited} />
       )}
       {basisOpen && info && (
         <BasisModal opened onClose={() => setBasisOpen(false)} runId={p.payrollRunId}

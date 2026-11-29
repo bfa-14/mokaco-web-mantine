@@ -8,10 +8,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ADD_EXCLUDED_CODES, amountAbove, approveState, canAddComponent, canEditLines, canSetBasis, defaultInStatutoryBase,
-  editEffect, effectKey, effectLimit, keepsZeroLine, ownChangeBlocked, payslipBasisNote, readEdit, seenAmount, summarizeChanges,
+  editEffect, effectKey, effectLimit, firstChange, hasStatutoryEdit, keepsZeroLine, movesStatutoryBase, ownChangeBlocked,
+  payslipBasisNote, readEdit, runBasisMark, seenAmount, summarizeChanges,
 } from '../src/pages/payroll/payrollEdits.ts'
 import { approveBody, STALE_SOURCE_ORDER } from '../src/pages/payroll/payrollRunRules.ts'
-import type { LineEditRow, PayrollRunChanges, RunChangeSummary } from '../src/types/payroll.ts'
+import type { EditLogRow, LineEditRow, PayrollRunChanges, RunChangeSummary } from '../src/types/payroll.ts'
 
 const primary = (status: string) => ({ status, runType: 'Primary' })
 const supplemental = (status: string) => ({ status, runType: 'Supplemental' })
@@ -209,4 +210,48 @@ test('the out-of-date banner names the pay basis and the edited lines before the
   const at = (s: string) => STALE_SOURCE_ORDER.indexOf(s as never)
   assert.ok(at('Basis') >= 0 && at('LineEdits') >= 0)
   assert.ok(at('Basis') < at('Settings') && at('LineEdits') < at('Settings'))
+})
+
+/* ── the second review of script 128 ── */
+
+test('the run\'s full salary is red only when the person who set it gained from it, a grey note when they are only paid by it', () => {
+  assert.equal(runBasisMark(run({ payBasis: 'Full', basisSetByIsPaid: true, basisSetByGains: true })), 'red')
+  assert.equal(runBasisMark(run({ payBasis: 'Full', basisSetByIsPaid: true, basisSetByGains: false })), 'note')
+  assert.equal(runBasisMark(run({ payBasis: 'Full', basisSetByIsPaid: true })), 'note')   // an API without the flag: never red
+  assert.equal(runBasisMark(run({ payBasis: 'Full' })), null)
+  assert.equal(runBasisMark(null), null)
+})
+
+test('a change moves NSSF and income tax only for a line in their base, never for the statutory lines themselves', () => {
+  assert.equal(movesStatutoryBase('Salary', 'BASIC'), true)
+  assert.equal(movesStatutoryBase('Attendance', 'LATE'), true)
+  assert.equal(movesStatutoryBase('Overtime', 'OVERTIME'), true)
+  assert.equal(movesStatutoryBase('Adjustment', null), false)   // adjustments are not in the generator's base
+  assert.equal(movesStatutoryBase('Tip', 'TIPS'), false)
+  assert.equal(movesStatutoryBase('Manual', null, true), true)
+  assert.equal(movesStatutoryBase('Manual', null, false), false)
+  assert.equal(movesStatutoryBase('Statutory', 'NSSF_EMPLOYEE'), false)
+})
+
+test('a statutory figure set by hand counts while it is in force, not once it matches no line', () => {
+  assert.equal(hasStatutoryEdit([edit({ componentCode: 'NSSF_EMPLOYEE', state: 'Applied' })]), true)
+  assert.equal(hasStatutoryEdit([edit({ componentCode: 'INCOME_TAX', state: 'Changed' })]), true)
+  assert.equal(hasStatutoryEdit([edit({ componentCode: 'NSSF_EMPLOYER', state: 'NotApplied' })]), false)
+  assert.equal(hasStatutoryEdit([edit({ componentCode: 'BASIC', state: 'Applied' })]), false)
+  assert.equal(hasStatutoryEdit(null), false)
+})
+
+const logRow = (over: Partial<EditLogRow>): EditLogRow => ({
+  editLogId: 1, employeeId: 10, employeeName: 'Rami', kind: 'Line', action: 'Edited', lineEditId: 1, componentName: 'NSSF Employee Share',
+  sourceType: 'Statutory', currencyCode: 'USD', oldAmount: 45, newAmount: 40, oldBasis: null, newBasis: null,
+  reason: 'NSSF office confirmed 40.00', actedByName: 'Sara Nasr', actedAtUtc: '2099-05-01T13:33:00', byPersonPaid: false, ...over,
+})
+
+test('after a Keep the first save stays readable: who first changed the line, from what, to what, why', () => {
+  const kept = [logRow({ editLogId: 9, action: 'Confirmed', oldAmount: 49.5, newAmount: 40, actedByName: 'Owner' }), logRow({ editLogId: 4 })]
+  assert.equal(firstChange(edit({ lineEditId: 1 }), kept)?.actedByName, 'Sara Nasr')
+  assert.equal(firstChange(edit({ lineEditId: 1 }), kept)?.oldAmount, 45)
+  assert.equal(firstChange(edit({ lineEditId: 1 }), [logRow({ editLogId: 4 })]), null)          // saved once: the row itself says it
+  assert.equal(firstChange(edit({ lineEditId: 2 }), kept), null)                                // another edit's record
+  assert.equal(firstChange(edit({ lineEditId: 1 }), null), null)
 })

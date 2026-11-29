@@ -18,7 +18,8 @@
  * No imports but types, and nothing that reads the browser: `npm test` runs this with Node alone.
  */
 import type {
-  LineEditRow, PayBasis, PayrollComponentType, PayrollRunChanges, PayrollRunStatus, PayrollRunType, PayslipLine,
+  EditLogRow, LineEditRow, PayBasis, PayrollComponentType, PayrollRunChanges, PayrollRunStatus, PayrollRunType, PayslipLine,
+  RunChangeSummary,
 } from '../../types/payroll'
 
 /** The run is open to changes made by hand. */
@@ -299,4 +300,47 @@ export function payslipBasisNote(payBasis: PayBasis | null | undefined, runBasis
   if (payBasis === 'Full') return 'payslipNote'
   if (payBasis === 'Attendance' && runBasis === 'Full') return 'payslipNoteAttendance'
   return null
+}
+
+/* ── from the second review of script 128 ────────────────────────────────────────────────────────── */
+
+/**
+ * The run's full salary in the list of changes: red when the person who set it GAINED from it (on full salary themselves,
+ * with something attendance would have deducted from their own payslip), a grey note when they are only paid by the run
+ * too, nothing otherwise. Red every month (HR is always paid by the run) taught the Owner to read red as noise.
+ */
+export function runBasisMark(run: Pick<RunChangeSummary, 'basisSetByIsPaid' | 'basisSetByGains'> | null | undefined): 'red' | 'note' | null {
+  if (!run) return null
+  if (run.basisSetByGains) return 'red'
+  return run.basisSetByIsPaid ? 'note' : null
+}
+
+/** The kinds of line the generator adds up for NSSF and income tax (Generate, part K); a line added by hand counts when
+ *  its edit says so. */
+export const STATUTORY_BASE_SOURCES: readonly string[] = ['Salary', 'Overtime', 'Leave', 'Attendance', 'ExitPermission']
+
+/** Changing this line moves the computed NSSF and income tax (it is in their base, and is not one of them). */
+export function movesStatutoryBase(sourceType: string, componentCode: string | null | undefined, addedInBase?: boolean | null): boolean {
+  if (componentCode && STATUTORY_CODES.includes(componentCode)) return false
+  if (sourceType === 'Manual') return Boolean(addedInBase)
+  return STATUTORY_BASE_SOURCES.includes(sourceType)
+}
+
+/** The payslip has an NSSF or income tax line set by hand that is still in force (applied, waiting or to confirm). */
+export function hasStatutoryEdit(edits: readonly Pick<LineEditRow, 'componentCode' | 'state'>[] | null | undefined): boolean {
+  return (edits ?? []).some((e) => e.componentCode != null && STATUTORY_CODES.includes(e.componentCode)
+    && e.state !== 'NotApplied' && e.state !== 'Exempt')
+}
+
+/**
+ * The FIRST save of an edit that was saved again since (a Keep after "Computed differently", a new figure): who first
+ * changed the line, from what, to what, and why - the Owner approving reads it, not only the last save. Null when the
+ * edit was saved once (or its first save is older than the record kept).
+ */
+export function firstChange(e: Pick<LineEditRow, 'lineEditId'>, log: readonly EditLogRow[] | null | undefined): EditLogRow | null {
+  const rows = (log ?? []).filter((g) => g.kind === 'Line' && g.lineEditId === e.lineEditId
+    && (g.action === 'Edited' || g.action === 'Added' || g.action === 'Confirmed' || g.action === 'Changed'))
+  if (rows.length < 2) return null
+  const first = rows.reduce((a, b) => (b.editLogId < a.editLogId ? b : a))
+  return first.action === 'Edited' || first.action === 'Added' ? first : null
 }

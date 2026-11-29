@@ -21,7 +21,7 @@ import {
   approveBody, canOfferApprove, dayAfter, earlyLockCutoff, isEarlyLock, summarizeStaleness,
 } from './payrollRunRules'
 import { approveState, basisKey, canSetBasis, ownChangeBlocked, summarizeChanges } from './payrollEdits'
-import { BasisModal, RunChangesList, showChangeResult, useIsPhone } from './payrollChangeUi'
+import { BasisModal, iso, RunChangesList, showChangeResult, useIsPhone } from './payrollChangeUi'
 import './payroll.css'
 
 const EMPTY_SLIPS: PayslipRow[] = []
@@ -204,9 +204,9 @@ export default function PayrollRunDetailPage() {
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor('employeeName', { header: 'Employee' }),
+      columnHelper.accessor('employeeName', { header: tr('payroll.run.col.employee') }),
       columnHelper.accessor('branchName', {
-        header: 'Branch',
+        header: tr('payroll.run.col.branch'),
         size: 120,
         meta: { filterOptions: optionsFrom(gridData, (r) => r.branchName) },
       }),
@@ -244,27 +244,27 @@ export default function PayrollRunDetailPage() {
           return <span className={cls}>{r.editCount}</span>
         },
       }),
-      columnHelper.accessor('paidDayFraction', { header: 'Days', size: 70 }),
-      columnHelper.accessor('overtimeMinutes', { header: 'OT min', size: 80 }),
+      columnHelper.accessor('paidDayFraction', { header: tr('payroll.run.col.days'), size: 70 }),
+      columnHelper.accessor('overtimeMinutes', { header: tr('payroll.run.col.otMin'), size: 80 }),
       // Money columns group thousands and print an em-dash for null, so all four match on what
       // they print — a payroll figure is always four digits or more, where raw and printed differ.
       columnHelper.accessor('grossUsd', {
-        header: 'Gross USD',
+        header: tr('payroll.run.col.grossUsd'),
         cell: (c) => fmt(c.getValue()),
         meta: { filterText: fmt },
       }),
       columnHelper.accessor('grossLbp', {
-        header: 'Gross LBP',
+        header: tr('payroll.run.col.grossLbp'),
         cell: (c) => fmt(c.getValue()),
         meta: { filterText: fmt },
       }),
       columnHelper.accessor('netUsd', {
-        header: 'Net USD',
+        header: tr('payroll.run.col.netUsd'),
         cell: (c) => <b>{fmt(c.getValue())}</b>,
         meta: { filterText: fmt },
       }),
       columnHelper.accessor('netLbp', {
-        header: 'Net LBP',
+        header: tr('payroll.run.col.netLbp'),
         cell: (c) => <b>{fmt(c.getValue())}</b>,
         meta: { filterText: fmt },
       }),
@@ -280,14 +280,14 @@ export default function PayrollRunDetailPage() {
       // An UNPAID payslip prints a dash whatever paymentMethod holds, so the match has to be on
       // the printed value — filtering the raw column would claim people were paid who were not.
       columnHelper.accessor('paymentMethod', {
-        header: 'Paid',
+        header: tr('payroll.run.col.paid'),
         size: 80,
         cell: (c) => {
           const d = c.row.original
-          return d.paidAt ? `${d.paymentMethod}` : '—'
+          return d.paidAt ? tr(`payroll.mine.method.${d.paymentMethod}`, { defaultValue: d.paymentMethod ?? '' }) : '—'
         },
         meta: { filterText: (v, row) =>
-          row.paidAt ? String(v ?? '') : '—' },
+          row.paidAt ? tr(`payroll.mine.method.${String(v ?? '')}`, { defaultValue: String(v ?? '') }) : '—' },
       }),
     ],
     // `gridData` only feeds the Branch dropdown's option list.
@@ -320,8 +320,8 @@ export default function PayrollRunDetailPage() {
   if (!h) {
     return (
       <div>
-        <div className="page-head"><h1 className="page-title">Payroll run</h1></div>
-        {error ? <div className="wf-balance-warn">{error}</div> : <p>Loading…</p>}
+        <div className="page-head"><h1 className="page-title">{tr('payroll.run.pageTitle')}</h1></div>
+        {error ? <div className="wf-balance-warn">{error}</div> : <p>{tr('payroll.run.loading')}</p>}
       </div>
     )
   }
@@ -330,18 +330,18 @@ export default function PayrollRunDetailPage() {
     <div>
       <div className="page-head">
         <div>
-          <h1 className="page-title">Payroll · {h.periodYearMonth}</h1>
+          <h1 className="page-title">{tr('payroll.run.heading', { period: h.periodYearMonth })}</h1>
           <p className="page-subtitle">
             <span className={
               h.status === 'Approved' ? 'pr-chip pr-chip-approved'
               : h.status === 'Review' ? 'pr-chip pr-chip-review'
               : h.status === 'Cancelled' ? 'pr-chip pr-chip-cancelled' : 'pr-chip'
             }>
-              {h.status === 'Approved' ? '🔒 Approved' : h.status}
+              {h.status === 'Approved' ? `🔒 ${tr('payroll.status.Approved')}` : tr(`payroll.status.${h.status}`, { defaultValue: h.status })}
             </span>
-            {'  '}· primary {h.primaryCurrency}
-            {h.runType === 'Supplemental' && <> · Supplemental (off-cycle)</>}
-            {h.generatedAt && <> · generated {dateTime(h.generatedAt)}</>}
+            {'  '}· {tr('payroll.run.primaryCurrency', { currency: h.primaryCurrency })}
+            {h.runType === 'Supplemental' && <> · {tr('payroll.runType.SupplementalLong')}</>}
+            {h.generatedAt && <> · {tr('payroll.run.generated')} <bdi>{dateTime(h.generatedAt)}</bdi></>}
           </p>
           {/* SCRIPT 128: the run's pay basis, how many people are set the other way, and "Change…" */}
           {h.runType === 'Primary' && changes?.available && (
@@ -360,7 +360,7 @@ export default function PayrollRunDetailPage() {
           )}
         </div>
         <div className="page-head-actions">
-          <ActionIcon variant="default" size="lg" aria-label="Refresh" onClick={refresh}>
+          <ActionIcon variant="default" size="lg" aria-label={tr('common.refresh')} onClick={refresh}>
             <IconRefresh size={16} />
           </ActionIcon>
         </div>
@@ -368,24 +368,23 @@ export default function PayrollRunDetailPage() {
 
       {h.status === 'Approved' && (
         <div className="pr-lock-banner">
-          Locked {h.lockedAt ? dateTime(h.lockedAt) : ''} by {h.approvedBy}. Nothing
-          in this run can change. Corrections go to the next period as adjustments.{' '}
+          {tr('payroll.run.lockedBanner', { at: iso(h.lockedAt ? dateTime(h.lockedAt) : ''), by: iso(h.approvedBy) })}{' '}
           {/* An adjustment is a request now, so this goes to the chain, not to a form. The period
               and the run being corrected are no longer prefilled — the request form defaults to the
               current month and lists the locked runs itself. */}
           <Link to="/requests/new?type=PAYROLL_ADJUSTMENT">
-            New adjustment
+            {tr('payroll.run.newAdjustment')}
           </Link>
         </div>
       )}
       {h.status === 'Cancelled' && (
-        <div className="wf-balance-warn">Cancelled: {h.cancelReason}</div>
+        <div className="wf-balance-warn">{tr('payroll.run.cancelled', { reason: iso(h.cancelReason) })}</div>
       )}
 
       {/* frozen rates */}
       {detail!.rates.length > 0 && (
         <div className="pr-card">
-          <div className="pr-card-title">Frozen rates — every payslip in this run uses these</div>
+          <div className="pr-card-title">{tr('payroll.run.ratesTitle')}</div>
           {/* QA3 REL-11: a Draft re-reads its rates as of the period end at every Generate; from Review on
               the snapshot is frozen. Say which, so the figures below are read for what they are. */}
           {(h.status === 'Draft' || h.status === 'Review') && (
@@ -395,8 +394,8 @@ export default function PayrollRunDetailPage() {
           )}
           {detail!.rates.map((r) => (
             <div key={`${r.fromCurrency}${r.toCurrency}`}>
-              1 {r.toCurrency} = {fmt(1 / r.rate)} {r.fromCurrency} · {r.rateType} · frozen as of{' '}
-              {r.sourceEffectiveDate.slice(0, 10)}
+              {/* the equation is one left-to-right unit: in an Arabic line its parts would otherwise swap sides */}
+              {tr('payroll.run.rateLine', { equation: iso(`1 ${r.toCurrency} = ${fmt(1 / r.rate)} ${r.fromCurrency}`), type: iso(r.rateType), date: iso(r.sourceEffectiveDate.slice(0, 10)) })}
             </div>
           ))}
         </div>
@@ -405,30 +404,28 @@ export default function PayrollRunDetailPage() {
       {/* totals per currency, never merged */}
       {t && t.payslipCount > 0 && (
         <div className="pr-card">
-          <div className="pr-card-title">Totals — {t.payslipCount} payslip(s)</div>
+          <div className="pr-card-title">{tr('payroll.run.totalsTitle', { count: t.payslipCount })}</div>
           <table className="pr-totals">
             <thead><tr><th /><th>USD</th><th>LBP</th></tr></thead>
             <tbody>
-              <tr><td>Gross</td><td>{fmt(t.grossUsd)}</td><td>{fmt(t.grossLbp)}</td></tr>
-              <tr><td>Deductions</td><td>{fmt(t.deductionsUsd)}</td><td>{fmt(t.deductionsLbp)}</td></tr>
-              <tr className="pr-totals-net"><td>Net</td><td>{fmt(t.netUsd)}</td><td>{fmt(t.netLbp)}</td></tr>
+              <tr><td>{tr('payroll.run.gross')}</td><td>{fmt(t.grossUsd)}</td><td>{fmt(t.grossLbp)}</td></tr>
+              <tr><td>{tr('payroll.run.deductions')}</td><td>{fmt(t.deductionsUsd)}</td><td>{fmt(t.deductionsLbp)}</td></tr>
+              <tr className="pr-totals-net"><td>{tr('payroll.run.net')}</td><td>{fmt(t.netUsd)}</td><td>{fmt(t.netLbp)}</td></tr>
               {/* An off-cycle run computes no statutory contributions, so this row is always zero.
                   Printing a row of zeroes invites the reading that the employer owed nothing this
                   month, when the truth is that this run never asked the question. */}
               {h.runType !== 'Supplemental' && (
-                <tr><td>Employer cost</td><td>{fmt(t.employerCostUsd)}</td><td>{fmt(t.employerCostLbp)}</td></tr>
+                <tr><td>{tr('payroll.run.employerCost')}</td><td>{fmt(t.employerCostUsd)}</td><td>{fmt(t.employerCostLbp)}</td></tr>
               )}
             </tbody>
           </table>
-          <div className="pr-muted">≈ {fmt(t.netPrimary)} {h.primaryCurrency} total net, at the frozen rate</div>
+          <div className="pr-muted">{tr('payroll.run.totalNet', { amount: iso(fmt(t.netPrimary)), currency: h.primaryCurrency })}</div>
           {h.runType === 'Supplemental' && (
-            <div className="pr-muted">
-              Off-cycle run — statutory contributions are not computed; each payslip says so.
-            </div>
+            <div className="pr-muted">{tr('payroll.run.noStatutory')}</div>
           )}
           {t.payslipsWithWarnings > 0 && (
             <button className="pr-warn-link" onClick={() => setWarningsOnly((v) => !v)}>
-              ⚠ {t.payslipsWithWarnings} payslip(s) with warnings — {warningsOnly ? 'show all' : 'show only those'}
+              {tr('payroll.run.warnings', { count: t.payslipsWithWarnings })} — {warningsOnly ? tr('payroll.run.showAll') : tr('payroll.run.showOnly')}
             </button>
           )}
         </div>
@@ -488,15 +485,15 @@ export default function PayrollRunDetailPage() {
                   onClick={() => act(() => payrollRunsService.generate(runId), false)}
                 >
                   {h.runType === 'Supplemental'
-                    ? 'Generate from signed adjustments'
-                    : h.generatedAt ? 'Regenerate payslips' : 'Generate payslips'}
+                    ? tr('payroll.run.generateSupplemental')
+                    : h.generatedAt ? tr('payroll.run.regenerateFull') : tr('payroll.run.generate')}
                 </Button>
                 <Button variant="default" disabled={busy || !h.generatedAt}
                   onClick={() => act(() => payrollRunsService.sendToReview(runId), false)}>
-                  Send to review
+                  {tr('payroll.run.sendToReview')}
                 </Button>
                 <Button variant="subtle" disabled={busy} onClick={() => setCancelOpen(true)}>
-                  Cancel run…
+                  {tr('payroll.run.cancelRun')}
                 </Button>
               </>
             )}
@@ -504,7 +501,7 @@ export default function PayrollRunDetailPage() {
                 creates the row. Regenerate afterwards and it appears as a line. Left open to every
                 reader — raising a request needs no payroll trust at all, and the chain decides. */}
             <Link to="/requests/new?type=PAYROLL_ADJUSTMENT">
-              Add one-off item…
+              {tr('payroll.run.addOneOff')}
             </Link>
           </>
         )}
@@ -513,7 +510,7 @@ export default function PayrollRunDetailPage() {
             {canRun && (
               <Button variant="default" disabled={busy}
                 onClick={() => act(() => payrollRunsService.generate(runId), false)}>
-                Regenerate
+                {tr('payroll.run.regenerate')}
               </Button>
             )}
             {/* THE LOCK. Its own code, and hidden rather than disabled — a greyed-out "Approve &
@@ -529,13 +526,13 @@ export default function PayrollRunDetailPage() {
             )}
             {canRun && (
               <Button variant="subtle" disabled={busy} onClick={() => setCancelOpen(true)}>
-                Cancel run…
+                {tr('payroll.run.cancelRun')}
               </Button>
             )}
             {/* Still open, so an adjustment can still reach this period — but it has to be signed
                 first, and approving this run closes the door. */}
             <Link to="/requests/new?type=PAYROLL_ADJUSTMENT">
-              Add one-off item…
+              {tr('payroll.run.addOneOff')}
             </Link>
           </>
         )}
@@ -557,7 +554,7 @@ export default function PayrollRunDetailPage() {
           <TextInput
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.currentTarget.value)}
-            placeholder="Search employees…"
+            placeholder={tr('payroll.run.search')}
             leftSection={<IconSearch size={14} />}
             w={220}
             size="xs"
@@ -598,7 +595,7 @@ export default function PayrollRunDetailPage() {
                 <Table.Tr>
                   <Table.Td colSpan={columns.length}>
                     <div className="empty-hint" style={{ padding: 16 }}>
-                      {h.generatedAt ? 'No payslips.' : 'Not generated yet.'}
+                      {h.generatedAt ? tr('payroll.run.noPayslips') : tr('payroll.run.notGenerated')}
                     </div>
                   </Table.Td>
                 </Table.Tr>
@@ -623,7 +620,7 @@ export default function PayrollRunDetailPage() {
 
         <Group justify="space-between" p="xs">
           <span className="hint" style={{ margin: 0 }}>
-            {totalRows === 0 ? 0 : pageIndex * pageSize + 1}–{Math.min((pageIndex + 1) * pageSize, totalRows)} of {totalRows}
+            {tr('common.pageInfo', { from: totalRows === 0 ? 0 : pageIndex * pageSize + 1, to: Math.min((pageIndex + 1) * pageSize, totalRows), total: totalRows })}
           </span>
           <Group gap="xs">
             <Select

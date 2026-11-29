@@ -50,6 +50,8 @@ export interface PayrollRunListItem {
   payslipCount: number
   /** The "≈" comparable, at this run's frozen rates. Null while the run has no payslips. */
   totalNetPrimary: number | null
+  /** Script 128: 'Full' for a run paid on full salary (the list's mark); absent or null otherwise. */
+  payBasis?: PayBasis | null
 }
 
 /** The whole run page — GET /api/payroll/runs/{id}, four result sets in one call. */
@@ -756,8 +758,11 @@ export interface RunChangeSummary {
   basisReason: string | null
   basisSetByName: string | null
   basisSetAtUtc: string | null
-  /** The person who set the run's basis is paid by this run (red for the Owner). */
+  /** The person who set the run's basis is paid by this run (a grey note for the Owner). */
   basisSetByIsPaid: boolean
+  /** ...and gained from it: on full salary themselves, with something attendance would have deducted from them (red).
+   *  Absent from an API older than the second review of script 128. */
+  basisSetByGains?: boolean
   fullCount: number
   ownBasisCount: number
   editCount: number
