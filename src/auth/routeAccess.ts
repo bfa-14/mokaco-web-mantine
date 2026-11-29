@@ -73,6 +73,8 @@ export const PERMISSION = {
   PAYROLL_VIEW: 'PAYROLL_VIEW',
   PAYROLL_RUN: 'PAYROLL_RUN',
   PAYROLL_APPROVE: 'PAYROLL_APPROVE',
+  /* Script 127: the SIS link (Settings > SIS link) and posting approved payroll to the SIS expenses. Owner and Admin. */
+  SIS_LINK_ADMIN: 'SIS_LINK_ADMIN',
   /** The reports are their own read trust now — they were riding on ATTENDANCE_VIEW. */
   REPORT_VIEW: 'REPORT_VIEW',
   REQUEST_VIEW_ALL: 'REQUEST_VIEW_ALL',

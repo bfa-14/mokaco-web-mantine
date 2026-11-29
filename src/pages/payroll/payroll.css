@@ -104,3 +104,57 @@
 .pr-shortdays-total td {
   font-weight: 600;
 }
+
+/* The SIS card (API script 127): the run's posting to the SIS expenses. */
+.sis-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sis-rows {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+
+.sis-rows th,
+.sis-rows td {
+  padding: 4px 8px;
+  text-align: start;
+  border-bottom: 1px solid var(--border, #e5e0d8);
+}
+
+.sis-rows .num {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.sis-rows tfoot td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.sis-row-skipped td {
+  color: var(--text-muted, #8a8178);
+}
+
+.sis-problems {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+}
+
+.sis-log {
+  margin-top: 8px;
+}
+
+.sis-log ul {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}
+
+.sis-log li {
+  margin-bottom: 6px;
+}
