@@ -562,6 +562,8 @@ export interface RosterBulkResult {
   employeesProcessed: number
   /** QA3 (ROS-13): the days actually written. Absent from an older API. */
   rowsInserted?: number
+  /** Script 124: people of the list set to "No salary, attendance or roster" (no roster: skipped). Absent from an older API. */
+  skippedNoRoster?: number
 }
 
 /* ── Processed attendance ── */

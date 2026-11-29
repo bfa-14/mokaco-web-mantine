@@ -18,16 +18,20 @@ import {
   blockingRequests,
   branchShifts,
   changesWith,
+  choicesMayExplain,
   choicesToSend,
   clock,
+  commitErrorKey,
   countsOf,
   currentOf,
   dailyAttendanceLink,
   dayKey,
+  dayPickedForNight,
   daysOf,
   defaultRebuildMonth,
   nightPicked,
   noPunchAllMonth,
+  noPunchPeople,
   notRebuiltFrom,
   pickOf,
   plannedOf,
@@ -144,10 +148,12 @@ export function RosterRebuildDrawer({
       setConfirming(false)
       onDone()
     } catch (err) {
-      setError(getErrorMessage(err))
+      // A conflict (the plan moved since the preview, a roster request waiting) is said in the page's language: the
+      // server's English sentence read backwards in the Arabic drawer.
+      const own = err instanceof ApiError ? commitErrorKey(err.status) : null
+      setError(own ? t(own) : getErrorMessage(err))
       setConfirming(false)
-      // A conflict (the plan moved since the preview, a roster request waiting): the preview on screen is no longer
-      // the one to confirm. The sentence stays; "Show the preview" reads it again.
+      // The preview on screen is no longer the one to confirm. The sentence stays; "Show the preview" reads it again.
       if (err instanceof ApiError && err.status === 409) setPreview(null)
     } finally {
       setCommitting(false)
@@ -170,6 +176,7 @@ export function RosterRebuildDrawer({
 
   const totals = useMemo(() => (preview ? countsOf(preview.days, picks) : null), [preview, picks])
   const blocked = preview ? blockingRequests(preview.branches) : []
+  const noPunch = preview ? noPunchPeople(preview.employees) : []
   const approvedAgain = preview ? approvedAndChanging(preview.branches, preview.days, picks) : []
   const notRebuilt = preview ? notRebuiltFrom(month, preview.summary.toDate) : null
   const whereText =
@@ -189,12 +196,19 @@ export function RosterRebuildDrawer({
   function dayLine(day: RosterRebuildDay) {
     const now = currentOf(day)
     const planned = plannedOf(day, picks)
+    /* the count, then the first-last range on one line of its own: a narrow column wraps between them, not inside it */
     const punches =
-      day.punchCount === 0
-        ? t('attendance.rosterRebuild.punches', { count: 0 })
-        : `${t('attendance.rosterRebuild.punches', { count: day.punchCount })} · ${punchTime(day, day.firstPunch)}${
-            day.punchCount > 1 ? `–${punchTime(day, day.lastPunch)}` : ''
-          }`
+      day.punchCount === 0 ? (
+        t('attendance.rosterRebuild.punches', { count: 0 })
+      ) : (
+        <>
+          {t('attendance.rosterRebuild.punches', { count: day.punchCount })} ·{' '}
+          <span className="rebuild-punch-range">
+            {punchTime(day, day.firstPunch)}
+            {day.punchCount > 1 ? `–${punchTime(day, day.lastPunch)}` : ''}
+          </span>
+        </>
+      )
     const shiftOption = (s: { shiftId: number; name: string; startTime: string; endTime: string }) => ({
       value: String(s.shiftId),
       label: `${s.name} (${clock(s.startTime)}–${clock(s.endTime)})`,
@@ -243,6 +257,10 @@ export function RosterRebuildDrawer({
               {/* A night picked instead of the proposal: the next morning's punch will count with it once saved. */}
               {nightPicked(day, picks, preview?.shifts ?? []) && (
                 <span className="hint rebuild-night-hint">{t('attendance.rosterRebuild.nightPick')}</span>
+              )}
+              {/* A day shift picked for a night whose IN is missing: its one punch, the next morning's, goes to the next day. */}
+              {dayPickedForNight(day, picks, preview?.shifts ?? []) && (
+                <span className="hint rebuild-night-hint">{t('attendance.rosterRebuild.dayPickNight')}</span>
               )}
               {/* A rest day picked for a day with a punch: the punch stays and leaves a missing punch to clear by hand. */}
               {restPickedWithPunch(day, picks) && (
@@ -301,9 +319,9 @@ export function RosterRebuildDrawer({
             {result.finished && (result.daysToCheck ?? 0) > 0 && (
               <div className="alert alert--warning" role="status">
                 {t('attendance.rosterRebuild.done.toCheck', { count: result.daysToCheck ?? 0 })}
-                {/* Shifts picked for days to confirm (a night takes the next morning's punch) move punches the preview
-                    counted otherwise: those days are named too, and may need nothing. */}
-                {result.daysChosen > 0 && <> {t('attendance.rosterRebuild.done.toCheckChoices')}</>}
+                {/* The shift of a day to confirm - chosen now, or kept from an earlier rebuild - can move a punch to the day
+                    before or after, which the preview counted otherwise: those days are named too, and may need nothing. */}
+                {choicesMayExplain(result) && <> {t('attendance.rosterRebuild.done.toCheckChoices')}</>}
                 {/* Which days: each opens Daily attendance on that day for that person. */}
                 {(result.daysToCheckList?.length ?? 0) > 0 && (
                   <ul className="rebuild-check-list">
@@ -435,6 +453,15 @@ export function RosterRebuildDrawer({
                   </span>
                 </div>
 
+                {/* Somebody with no punch all month has no day to check: named here whatever the filter shows. */}
+                {noPunch.length > 0 && (
+                  <div className="alert alert--warning">
+                    {t('attendance.rosterRebuild.noPunch.people', {
+                      count: noPunch.length,
+                      names: noPunch.map((e) => e.fullName).join(t('common.listSeparator')),
+                    })}
+                  </div>
+                )}
                 {blocked.map((b) => (
                   <div key={b.branchId} className="alert alert--error" role="alert">
                     {t('attendance.rosterRebuild.blocked', { branch: b.branchName, id: b.openRequestId })}{' '}
@@ -460,7 +487,7 @@ export function RosterRebuildDrawer({
                   if (own.length === 0) return null
                   const list = own
                     .map((s) => `${s.name} (${t(`attendance.rosterRebuild.source.${s.source}`, { defaultValue: s.source })})`)
-                    .join(', ')
+                    .join(t('common.listSeparator'))
                   return shiftListToCheck(preview.shifts, b.branchId) ? (
                     <div key={`shifts-${b.branchId}`} className="alert alert--warning">
                       <p style={{ margin: 0 }}>{t('attendance.rosterRebuild.shiftList', { branch: b.branchName, list })}</p>

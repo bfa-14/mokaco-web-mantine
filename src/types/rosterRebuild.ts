@@ -140,6 +140,8 @@ export interface RosterRebuildDayToCheck {
   /** The punches the preview gave the day, and the punches the attendance gives it now. */
   planPunches: number
   savedPunches: number
+  /** The day or the day before or after it was a day to confirm: its shift can move a punch, so it may need nothing. */
+  nextToConfirmed?: boolean
 }
 
 export interface RosterRebuildResult {

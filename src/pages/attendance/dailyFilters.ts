@@ -105,3 +105,16 @@ export function hhmmOf(minutes: number): string {
   const m = Math.abs(Math.round(minutes))
   return `${sign}${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
 }
+
+/**
+ * What Daily attendance reads for the dates and filters on screen - the same reads on opening and on Apply: the off-roster
+ * days' filter and the days' arguments (the roster follows the same person and branch). A link that names a person
+ * (?employeeId=, the roster rebuild's days to check) opens on that person alone: the first load used to read everybody
+ * while the picker showed the person.
+ */
+export function dailyReads(from: string, to: string, employeeId: number | null, branchId: number | null) {
+  return {
+    offRoster: { branchId, employeeId },
+    days: [from, to, employeeId ?? undefined, branchId ?? undefined] as [string, string, number | undefined, number | undefined],
+  }
+}

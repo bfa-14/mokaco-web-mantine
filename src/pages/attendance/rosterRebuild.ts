@@ -273,6 +273,38 @@ export function nightPicked(day: RosterRebuildDay, picks: RebuildPicks, shifts: 
   return shiftChoices(shifts, day.branchId, day.newShiftId).some((s) => String(s.shiftId) === pick && s.crossesMidnight)
 }
 
+/**
+ * Whether a person gave a night whose IN punch is missing (NightNoIn) a shift that does not run past midnight: its one
+ * punch is the next morning's, so once saved it counts with the next day - and this day keeps no punch.
+ */
+export function dayPickedForNight(day: RosterRebuildDay, picks: RebuildPicks, shifts: readonly RosterRebuildShift[]): boolean {
+  if (!day.needsConfirm || day.reason !== 'NightNoIn') return false
+  const pick = pickOf(day, picks)
+  if (pick === REST) return false
+  return shiftChoices(shifts, day.branchId, day.newShiftId).some((s) => String(s.shiftId) === pick && !s.crossesMidnight)
+}
+
+/** The people with no punch all month: named above the list whatever its filter ("To check" never lists them). */
+export function noPunchPeople<T extends Pick<RosterRebuildEmployee, 'days' | 'punchedDays'>>(employees: readonly T[]): T[] {
+  return employees.filter(noPunchAllMonth)
+}
+
+/**
+ * Whether the result's days to check may simply follow the shifts of days to confirm: one was chosen in this commit, or
+ * a listed day is next to a day to confirm (a choice kept from an earlier rebuild counts too - it is reused, not sent).
+ */
+export function choicesMayExplain(result: {
+  daysChosen: number
+  daysToCheckList?: readonly { nextToConfirmed?: boolean }[] | null
+}): boolean {
+  return result.daysChosen > 0 || (result.daysToCheckList ?? []).some((d) => !!d.nextToConfirmed)
+}
+
+/** The translation key for a refused commit, when the page has its own words for it (409: the plan moved). */
+export function commitErrorKey(status: number | null | undefined): string | null {
+  return status === 409 ? 'attendance.rosterRebuild.conflict' : null
+}
+
 /** The branches whose month still has a roster request waiting: the rebuild is refused until it is withdrawn. */
 export function blockingRequests(branches: readonly RosterRebuildBranch[]): RosterRebuildBranch[] {
   return branches.filter((b) => b.openRequestId != null)

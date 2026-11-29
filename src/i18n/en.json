@@ -183,6 +183,7 @@
   },
   "common": {
     "dash": "—",
+    "listSeparator": ", ",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving…",
@@ -1554,6 +1555,8 @@
         "leaveRule": "Approved leave is respected: a leave day is never made a rest day (an empty one gets the working shift, so the leave is counted against it) and a day already planned inside a leave is left as it is. Public holidays, retired shifts and days outside a person's employment are skipped.",
         "bulkDone_one": "{{employees}} employee(s) rostered: {{count}} day written.",
         "bulkDone_other": "{{employees}} employee(s) rostered: {{count}} days written.",
+        "bulkSkipped_one": "{{count}} person skipped: set to \"No salary, attendance or roster\".",
+        "bulkSkipped_other": "{{count}} people skipped: set to \"No salary, attendance or roster\".",
         "rowsDone_one": "Rostered {{count}} day.",
         "rowsDone_other": "Rostered {{count}} days."
       },
@@ -1623,6 +1626,8 @@
       "punches_other": "{{count}} punches",
       "pickLabel": "Shift on {{day}}",
       "nightPick": "This shift runs past midnight: once saved, a punch early the next morning counts with this night, not with the next day.",
+      "dayPickNight": "Its one punch is the next morning's: with this shift it counts on the next day, and this day keeps no punch.",
+      "conflict": "The roster or the attendance changed since the preview, or a roster request is waiting on the month: show the preview again.",
       "restPick": "The punch stays: once saved, this rest day keeps a missing punch to decide. Clear it by entering the day as a rest day on Daily attendance.",
       "nextDay": "{{time}} the next day",
       "pickGroup": {
@@ -1640,7 +1645,9 @@
       },
       "noPunch": {
         "badge": "No punch all month",
-        "text": "No punch at all this month: not on the fingerprint device? Every working day becomes a rest day."
+        "text": "No punch at all this month: not on the fingerprint device? Every working day becomes a rest day.",
+        "people_one": "{{count}} person has no punch all month: {{names}}. Every working day becomes a rest day - not on the fingerprint device?",
+        "people_other": "{{count}} people have no punch all month: {{names}}. Every working day becomes a rest day - not on the fingerprint device?"
       },
       "person": {
         "line": "Working days {{wb}} → {{wa}} · Rest days {{rb}} → {{ra}}",
@@ -1700,7 +1707,7 @@
         "lateLeft_other": "{{count}} late arrivals, early departures or half-day absences are still to decide.",
         "toCheck_one": "{{count}} day counts its punches differently from the preview: check it on Daily attendance.",
         "toCheck_other": "{{count}} days count their punches differently from the preview: check them on Daily attendance.",
-        "toCheckChoices": "This may simply follow the shifts chosen for days with one punch: a night takes the next morning's punch.",
+        "toCheckChoices": "This may simply follow the shifts of the days with one punch: a shift given to such a day can move a punch to the day before or after.",
         "checkPunches": "punches in the preview {{plan}}, in the attendance now {{saved}}",
         "notFinished": "The roster is saved and approved, but attendance was not worked out again yet.",
         "notExcused": "Late arrivals, early departures and half-day absences were NOT excused yet.",
@@ -1878,7 +1885,9 @@
       "useCorrection": "Raise a correction",
       "enterOut": "Enter time out",
       "enterIn": "Enter time in",
-      "enterTitle": "Fill in the missing punch in one step. The day is worked out again at once."
+      "enterTitle": "Fill in the missing punch in one step. The day is worked out again at once.",
+      "loneIsOut": "Its one punch, {{time}}, is nearer the end of the shift: it counts as the time out, and the time you enter as the time in.",
+      "loneIsIn": "Its one punch, {{time}}, is nearer the start of the shift: it counts as the time in, and the time you enter as the time out."
     },
     "rosterDay": {
       "byDay": "By day",

@@ -11,15 +11,19 @@ import {
   blockingRequests,
   branchShifts,
   changesWith,
+  choicesMayExplain,
   choicesToSend,
   clock,
+  commitErrorKey,
   countsOf,
   dailyAttendanceLink,
   dayKey,
+  dayPickedForNight,
   daysOf,
   defaultRebuildMonth,
   nightPicked,
   noPunchAllMonth,
+  noPunchPeople,
   notRebuiltFrom,
   pickOf,
   plannedOf,
@@ -245,4 +249,42 @@ test('"approved again" is said only of an approved branch whose roster changes, 
   assert.deepEqual(approvedAndChanging([approved, draft], [onePunchSame], { [dayKey(onePunchSame)]: REST }), [approved])
   // a change in a branch that is not approved is not "approved again"
   assert.deepEqual(approvedAndChanging([approved, draft], [{ ...otherShift, branchId: 2 }], {}), [])
+})
+
+test('a day shift given to a night whose IN is missing: its one punch goes to the next day', () => {
+  const shifts = [
+    { branchId: 1, shiftId: 1, name: 'Morning', startTime: '07:00:00', endTime: '15:00:00', crossesMidnight: false, source: 'Staffing' },
+    { branchId: 1, shiftId: 3, name: 'Night', startTime: '22:00:00', endTime: '06:00:00', crossesMidnight: true, source: 'Staffing' },
+  ]
+  const nightNoIn = { employeeId: 12, branchId: 1, workDate: '2026-11-24', needsConfirm: true, reason: 'NightNoIn', newShiftId: 3, newIsRestDay: false }
+  const day = nightNoIn as unknown as Parameters<typeof dayPickedForNight>[0]
+  assert.equal(dayPickedForNight(day, {}, shifts as never), false)
+  assert.equal(dayPickedForNight(day, { [dayKey(day)]: '1' }, shifts as never), true)
+  assert.equal(dayPickedForNight(day, { [dayKey(day)]: 'rest' }, shifts as never), false)
+  // an ordinary one-punch day given a morning is not this case
+  const onePunch = { ...nightNoIn, reason: 'OnePunch', newShiftId: 1 } as unknown as Parameters<typeof dayPickedForNight>[0]
+  assert.equal(dayPickedForNight(onePunch, { [dayKey(onePunch)]: '1' }, shifts as never), false)
+})
+
+test('the people with no punch all month are named whatever the filter', () => {
+  const people = [
+    { fullName: 'Sara Nasr', days: 26, punchedDays: 0 },
+    { fullName: 'Joe Khoury', days: 26, punchedDays: 24 },
+    { fullName: 'New hire', days: 0, punchedDays: 0 },
+  ]
+  assert.deepEqual(noPunchPeople(people).map((p) => p.fullName), ['Sara Nasr'])
+})
+
+test('the days to check may follow a day to confirm: chosen now, or kept from an earlier rebuild', () => {
+  assert.equal(choicesMayExplain({ daysChosen: 1, daysToCheckList: [] }), true)
+  // ROSTER_REBUILD row 2: DaysChosen 0 (the earlier choice reused), two days to check next to it
+  assert.equal(choicesMayExplain({ daysChosen: 0, daysToCheckList: [{ nextToConfirmed: true }, { nextToConfirmed: false }] }), true)
+  assert.equal(choicesMayExplain({ daysChosen: 0, daysToCheckList: [{ nextToConfirmed: false }] }), false)
+  assert.equal(choicesMayExplain({ daysChosen: 0 }), false)
+})
+
+test('a refused commit is said in the page language when it is a conflict', () => {
+  assert.equal(commitErrorKey(409), 'attendance.rosterRebuild.conflict')
+  assert.equal(commitErrorKey(400), null)
+  assert.equal(commitErrorKey(undefined), null)
 })

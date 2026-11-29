@@ -8,6 +8,7 @@ import { currenciesService } from '../../services/coreService'
 import type { Branch, EmployeeListItem } from '../../types/hr'
 import type { Currency } from '../../types/core'
 import type { RequestFormBody } from './newRequestShared'
+import { withoutExempt } from '../hr/exemptRules'
 import { t } from '../../i18n/t'
 import { parseDecimal } from '../../components/numeric'
 import type { NumberInputValue } from '../../components/numeric'
@@ -91,10 +92,12 @@ export function useTipDistributionForm(
     [branches, branchId],
   )
 
+  /* Script 124: somebody set to "No salary, attendance or roster" has no payslip, so a tip share given to them would
+     reach no one - not offered. */
   const branchEmployees = useMemo(
     () =>
       branch
-        ? employees.filter((e) => e.branch === branch.name && !e.terminationDate)
+        ? withoutExempt(employees.filter((e) => e.branch === branch.name && !e.terminationDate))
         : NO_EMPLOYEES,
     [employees, branch],
   )

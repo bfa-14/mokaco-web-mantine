@@ -107,6 +107,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A day's first-last punch range stays on one line: the column wraps between the count and the range, not inside it. */
+.rebuild-punch-range {
+  white-space: nowrap;
+}
+
 /* Under a day-to-confirm's picker: a night picked instead of the proposal, or a rest day picked for a day with a punch. */
 .rebuild-night-hint {
   display: block;
@@ -150,6 +155,17 @@
 .rebuild-done .rebuild-check-list {
   margin: 6px 0 0;
   padding-inline-start: 20px;
+}
+
+/* the links look like every other link of the app (.grid-link), not the browser's blue */
+.rebuild-done .rebuild-check-list a {
+  color: var(--accent-strong);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.rebuild-done .rebuild-check-list a:hover {
+  text-decoration: underline;
 }
 
 .rebuild-confirm-actions {
