@@ -18,8 +18,8 @@
  * No imports but types, and nothing that reads the browser: `npm test` runs this with Node alone.
  */
 import type {
-  EditLogRow, LineEditRow, PayBasis, PayrollComponentType, PayrollRunChanges, PayrollRunStatus, PayrollRunType, PayslipLine,
-  RunChangeSummary,
+  EditLogRow, EmployeeBasisRow, LineEditRow, PayBasis, PayrollComponentType, PayrollRunChanges, PayrollRunPerson, PayrollRunStatus,
+  PayrollRunType, PayslipLine, RunChangeSummary,
 } from '../../types/payroll'
 
 /** The run is open to changes made by hand. */
@@ -55,11 +55,13 @@ export function canEditLines(
 
 /* ── the Approve dialog ──────────────────────────────────────────────────────────────────────────── */
 
-export type ApproveState = 'Loading' | 'Reload' | 'Blocked' | 'NeedTick' | 'NeedEarlyTick' | 'Ready'
+export type ApproveState = 'Loading' | 'Reload' | 'Stale' | 'Blocked' | 'NeedTick' | 'NeedEarlyTick' | 'Ready'
 
 /**
  * What the Approve button may do. Loading until the dialog's own list arrived; Reload when the page header
- * (refreshed by live updates) names another generation than the list; Blocked while a change waits for a
+ * (refreshed by live updates) names another generation than the list; Stale while the run reads out of date (what
+ * its payslips were computed from changed, or a change was saved after the last generation: the server refuses it -
+ * the page says so, translated, instead of letting the Owner press Approve); Blocked while a change waits for a
  * regenerate or an edit must be confirmed (the server refuses both); NeedTick while the list has a change the
  * Owner has not ticked as checked (a run on full salary with no line edit included); NeedEarlyTick for an early
  * lock not confirmed yet.
@@ -73,9 +75,12 @@ export function approveState(s: {
   ticked: boolean
   early: boolean
   earlyConfirmed: boolean
+  /** Script 130: the run reads out of date (the run page's banner). Absent = not known to be. */
+  stale?: boolean
 }): ApproveState {
   if (s.loading || s.snapshotGeneratedAt === undefined) return 'Loading'
   if ((s.snapshotGeneratedAt ?? null) !== (s.headerGeneratedAt ?? null)) return 'Reload'
+  if (s.stale) return 'Stale'
   if (s.blocked) return 'Blocked'
   if (s.changeCount > 0 && !s.ticked) return 'NeedTick'
   if (s.early && !s.earlyConfirmed) return 'NeedEarlyTick'
@@ -343,4 +348,119 @@ export function firstChange(e: Pick<LineEditRow, 'lineEditId'>, log: readonly Ed
   if (rows.length < 2) return null
   const first = rows.reduce((a, b) => (b.editLogId < a.editLogId ? b : a))
   return first.action === 'Edited' || first.action === 'Added' ? first : null
+}
+
+/* ── script 130: the polish of script 128 ────────────────────────────────────────────────────────── */
+
+/**
+ * "N people set otherwise": only the people whose own basis DIFFERS from the run's. A row of their own that now equals
+ * the run's (the run was switched after them) is still theirs - it keeps them there if the run switches back - but it
+ * does not set them otherwise today.
+ */
+export function peopleSetOtherwise(employees: readonly Pick<EmployeeBasisRow, 'basis'>[] | null | undefined, runBasis: PayBasis | null | undefined): number {
+  const run = basisKey(runBasis)
+  return (employees ?? []).filter((e) => basisKey(e.basis) !== run).length
+}
+
+/** The readiness counts of one person's month, in the order the create panel lists them (payroll.runs.ready.<key>). */
+export const PERSON_READINESS_KEYS = [
+  'unprocessedPunches', 'openAnomalies', 'pendingCorrections', 'rosteredDaysWithNoRecord', 'undecidedExitVariances', 'undecidedAnomalies',
+] as const
+
+export type PersonReadinessKey = (typeof PERSON_READINESS_KEYS)[number] | 'unrostered'
+
+/** What holds one person's month back, each count above 0 (the days not on the roster only while they block). */
+export function notReadyCounts(p: Omit<PayrollRunPerson, 'employeeId' | 'employeeName' | 'branchName' | 'basis' | 'isOwn' | 'ownReason' | 'payslipId' | 'countedUpTo' | 'isReady'>):
+  { key: PersonReadinessKey; count: number }[] {
+  const out: { key: PersonReadinessKey; count: number }[] = []
+  for (const key of PERSON_READINESS_KEYS) if (p[key] > 0) out.push({ key, count: p[key] })
+  if (p.unrosteredDaysBlock && p.undecidedUnrosteredDays > 0) out.push({ key: 'unrostered', count: p.undecidedUnrosteredDays })
+  return out
+}
+
+/**
+ * Who would hold the run back after a pay basis change to attendance, before it is saved: for one person, that person
+ * when their month is not ready; for the run, everyone who follows the run's basis (no basis of their own) and is not
+ * ready - the people set to attendance on their own are already counted. Nobody for a change to full salary.
+ */
+export function notReadyAfterChange(
+  people: readonly PayrollRunPerson[] | null | undefined,
+  change: { employeeId: number | null; basisAfter: PayBasis },
+): PayrollRunPerson[] {
+  if (change.basisAfter !== 'Attendance') return []
+  return (people ?? []).filter((p) => !p.isReady && (change.employeeId != null ? p.employeeId === change.employeeId : !p.isOwn))
+}
+
+/**
+ * A server time ('2026-11-29T10:00:00.1234567', UTC with no zone) after another, to the tenth of a microsecond the
+ * database keeps (a JavaScript Date keeps milliseconds only). Null on either side: false.
+ */
+export function laterThan(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false
+  const fixed = (v: string) => {
+    const [whole, frac = ''] = v.replace(' ', 'T').replace(/Z$/, '').split('.')
+    return `${whole}.${(frac + '0000000').slice(0, 7)}`
+  }
+  return fixed(a) > fixed(b)
+}
+
+/** The kinds of line "Add a line" offers, in this order: the statutory ones, the system ones, the company's own, and
+ *  last the company's own types that look like a system line (a line of one would sit beside the computed line). */
+export interface AddLineTypeGroups {
+  statutory: PayrollComponentType[]
+  system: PayrollComponentType[]
+  other: PayrollComponentType[]
+  /** With the system type each one would duplicate. */
+  legacy: { type: PayrollComponentType; like: PayrollComponentType }[]
+}
+
+const plainName = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ')
+
+/**
+ * The types of "Add a line" ordered and grouped. A type of the company's own (no system code) is a legacy duplicate of a
+ * system type of the same category when one name is the other followed by more words ("Basic" and "Basic Salary",
+ * "NSSF" and "NSSF Employee Share", "Unpaid Leave" and "Unpaid Leave Deduction"): it is still offered (no data
+ * changes), last and marked. Each group is sorted by name.
+ */
+export function addLineTypeGroups(
+  types: readonly PayrollComponentType[],
+  codesOnPayslip: readonly (string | null | undefined)[],
+  runType: PayrollRunType | string,
+): AddLineTypeGroups {
+  const offered = types.filter((ct) => canAddComponent(ct, codesOnPayslip, runType))
+  const systemAll = types.filter((ct) => ct.systemCode)
+  const byName = (a: PayrollComponentType, b: PayrollComponentType) => a.name.localeCompare(b.name)
+  const groups: AddLineTypeGroups = { statutory: [], system: [], other: [], legacy: [] }
+  for (const ct of offered) {
+    if (ct.systemCode && STATUTORY_CODES.includes(ct.systemCode)) groups.statutory.push(ct)
+    else if (ct.systemCode) groups.system.push(ct)
+    else {
+      const mine = plainName(ct.name)
+      const like = systemAll.find((sys) => {
+        if (sys.category !== ct.category) return false
+        const theirs = plainName(sys.name)
+        return theirs !== mine && (theirs.startsWith(`${mine} `) || mine.startsWith(`${theirs} `))
+      })
+      if (like) groups.legacy.push({ type: ct, like })
+      else groups.other.push(ct)
+    }
+  }
+  groups.statutory.sort(byName)
+  groups.system.sort(byName)
+  groups.other.sort(byName)
+  groups.legacy.sort((a, b) => byName(a.type, b.type))
+  return groups
+}
+
+/**
+ * The payslip page's links carry the run and the person (`?run=&emp=`): every Generate gives every payslip a new id,
+ * so a link kept from before a regenerate can still find the person's payslip as it is now, or at least the run.
+ */
+export function payslipHref(payslipId: number, runId?: number | null, employeeId?: number | null, mine = false): string {
+  const q = new URLSearchParams()
+  if (runId != null) q.set('run', String(runId))
+  if (employeeId != null) q.set('emp', String(employeeId))
+  if (mine) q.set('mine', '1')
+  const query = q.toString()
+  return `/payroll/payslips/${payslipId}${query ? `?${query}` : ''}`
 }

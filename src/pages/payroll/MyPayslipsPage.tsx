@@ -11,6 +11,7 @@ import { payslipsService } from '../../services/payrollService'
 import type { MyPayslip } from '../../types/payroll'
 import { fmtLocalDate } from '../hr/hrFormat'
 import { netParts } from './payrollRunRules'
+import { payslipHref } from './payrollEdits'
 import './payroll.css'
 
 const fmt = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -83,7 +84,8 @@ export default function MyPayslipsPage() {
                       <Table.Tr
                         key={p.payslipId}
                         style={{ cursor: 'pointer' }}
-                        onClick={() => navigate(`/payroll/payslips/${p.payslipId}`)}
+                        // script 130 (O5): "mine" - the final figures only, for everybody (HR's own included)
+                        onClick={() => navigate(payslipHref(p.payslipId, null, null, true))}
                       >
                         <Table.Td>{p.periodYearMonth}</Table.Td>
                         <Table.Td>
@@ -101,8 +103,8 @@ export default function MyPayslipsPage() {
                                 method: p.paymentMethod === 'Cash' || p.paymentMethod === 'Bank'
                                   ? t(`payroll.mine.method.${p.paymentMethod}`)
                                   : (p.paymentMethod ?? ''),
-                                // UTC from the API: the LOCAL date it fell on (23:30 UTC is tomorrow in Beirut).
-                                date: fmtLocalDate(p.paidAt),
+                                // UTC from the API: the LOCAL date it fell on (23:30 UTC is tomorrow in Beirut), day first.
+                                date: fmtLocalDate(p.paidAt, 'en-GB'),
                               })
                             : t('payroll.mine.notPaid')}
                         </Table.Td>

@@ -899,6 +899,8 @@ export interface PayrollChangeResult {
   regenerated: boolean
   /** Why the run was not regenerated (Generate's own sentence); null when it was. */
   regenerateError: string | null
+  /** Script 130: the run had never been generated, so nothing was (a basis set before the first Generate). */
+  notGeneratedYet?: boolean
   generatedAt: string | null
 }
 
@@ -922,4 +924,39 @@ export interface PayslipLineAddRequest {
   inStatutoryBase?: boolean | null
   label?: string | null
   reason: string
+}
+
+/**
+ * Script 130 — GET /api/payroll/runs/{id}/people: one person a primary run pays, their pay basis in it, and the
+ * readiness counts of their own month (what would refuse Generate if they were paid by attendance). The run page lists
+ * them before the first Generate, and the pay basis dialog warns from it.
+ */
+export interface PayrollRunPerson {
+  employeeId: number
+  employeeName: string
+  branchName: string | null
+  /** Their own basis, else the run's. */
+  basis: PayBasis
+  isOwn: boolean
+  ownReason: string | null
+  /** Their payslip once the run is generated. */
+  payslipId: number | null
+  countedUpTo: string | null
+  unprocessedPunches: number
+  openAnomalies: number
+  pendingCorrections: number
+  rosteredDaysWithNoRecord: number
+  undecidedExitVariances: number
+  undecidedAnomalies: number
+  undecidedUnrosteredDays: number
+  unrosteredDaysBlock: boolean
+  isReady: boolean
+  /** The row pays the person reading (no change of it unless they hold every permission, as on the payslips). */
+  isViewerOwn?: boolean
+}
+
+export interface PayrollRunPeople {
+  /** False on a database without script 130. */
+  available: boolean
+  people: PayrollRunPerson[]
 }

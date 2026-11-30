@@ -15,14 +15,15 @@ import { GridHeaderContent } from '../../components/grid/GridHeaderFilter'
 import { useLive } from '../../live/useLive'
 import { useLiveEnabled } from '../../live/useLiveSettings'
 import { payrollRunsService } from '../../services/payrollService'
-import type { PayBasis, PayrollRunChanges, PayrollRunDetail, PayrollRunStaleness, PayslipRow } from '../../types/payroll'
+import type { PayBasis, PayrollRunChanges, PayrollRunDetail, PayrollRunPerson, PayrollRunStaleness, PayslipRow } from '../../types/payroll'
 import { dateTime } from '../workflow/workflowFormat'
 import { SisPostingCard } from './SisPostingCard'
 import {
   approveBody, canOfferApprove, dayAfter, earlyLockCutoff, isEarlyLock, summarizeStaleness,
 } from './payrollRunRules'
-import { approveState, basisKey, canSetBasis, ownChangeBlocked, summarizeChanges } from './payrollEdits'
-import { BasisModal, iso, RunChangesList, showChangeResult, useIsPhone } from './payrollChangeUi'
+import { approveState, basisKey, canSetBasis, ownChangeBlocked, payslipHref, peopleSetOtherwise, summarizeChanges } from './payrollEdits'
+import { BasisModal, iso, payrollError, readinessCountsText, RunChangesList, showChangeResult, useIsPhone } from './payrollChangeUi'
+import { payslipNotes, payslipWarning } from './payrollServerWords'
 import './payroll.css'
 
 const EMPTY_SLIPS: PayslipRow[] = []
@@ -80,6 +81,8 @@ export default function PayrollRunDetailPage() {
   const [snap, setSnap] = useState<{ generatedAt: string | null; changes: PayrollRunChanges | null } | undefined>(undefined)
   const [snapError, setSnapError] = useState<string | null>(null)
   const [ticked, setTicked] = useState(false)
+  /** Script 130: the run's people before its first Generate, each with their pay basis and what holds their month back. */
+  const [people, setPeople] = useState<PayrollRunPerson[] | null>(null)
   const phone = useIsPhone()
   const canBasis = hasPermission(PERMISSION.PAYROLL_BASIS_SET)
 
@@ -107,6 +110,11 @@ export default function PayrollRunDetailPage() {
       .changes(runId)
       .then(setChanges)
       .catch(() => setChanges(null))
+    // script 130: the run's people (an API without the script answers available: false); none for a supplemental
+    payrollRunsService
+      .people(runId)
+      .then((answer) => setPeople(answer.available ? answer.people : null))
+      .catch(() => setPeople(null))
   }, [runId, refreshStaleness])
   useEffect(refresh, [refresh])
 
@@ -133,20 +141,19 @@ export default function PayrollRunDetailPage() {
         }
         refresh()
       } catch (e) {
-        setError(getErrorMessage(e)) // procedure refusals verbatim
+        setError(payrollError(e, tr)) // procedure refusals, in the page's language where they are payroll's own sentences
       } finally {
         setBusy(false)
       }
     },
-    [refresh],
+    [refresh, tr],
   )
 
-  const gridData = useMemo(
-    () => (warningsOnly ? slips.filter((s) => s.notes && s.notes.trim() !== '') : slips),
-    [slips, warningsOnly],
-  )
-  /** The payslips that carry a warning (a negative net, no basic salary...), named in the Approve dialog. */
-  const warned = useMemo(() => slips.filter((s) => s.notes && s.notes.trim() !== ''), [slips])
+  /** The payslips that carry a warning (a negative net, no basic salary...), named in the Approve dialog. Not the live
+   *  supplemental generator's "Off-cycle payment" note: it is on every payslip of such a run and warns of nothing (the
+   *  run says it once, payroll.run.noStatutory). */
+  const warned = useMemo(() => slips.filter((s) => payslipWarning(s.notes) != null), [slips])
+  const gridData = useMemo(() => (warningsOnly ? warned : slips), [slips, warned, warningsOnly])
 
   /* ── WHAT CHANGED SINCE THE RUN WAS GENERATED (QA3 PAY-5 / REL-3) ───────────────────────────
    *
@@ -178,7 +185,11 @@ export default function PayrollRunDetailPage() {
   const viewerFull = Boolean(changes?.run?.viewerHasFullAccess)
   const mayBasis = canSetBasis(canBasis, h)
   const runBasis: PayBasis = changes?.run?.payBasis ?? 'Attendance'
+  const setOtherwise = peopleSetOtherwise(changes?.employees, runBasis)
   const snapSummary = useMemo(() => summarizeChanges(snap?.changes ?? null), [snap])
+  /* script 130: the run reads out of date (the banner's comparison, or a change saved after the last generation): Send to
+     review and Approve are refused by the server, so the page says so before anybody presses them */
+  const outOfDate = stale.isStale || Boolean(changes?.run?.changedSinceGenerated)
   const approval = approveState({
     loading: snap === undefined,
     snapshotGeneratedAt: snap === undefined ? undefined : snap.generatedAt,
@@ -188,6 +199,7 @@ export default function PayrollRunDetailPage() {
     ticked,
     early,
     earlyConfirmed,
+    stale: outOfDate,
   })
 
   /** Opens the Approve dialog with its own copy of the list (and of the generation it describes). */
@@ -200,8 +212,8 @@ export default function PayrollRunDetailPage() {
     payrollRunsService
       .changes(runId)
       .then((c) => setSnap({ generatedAt: c.available ? (c.run?.generatedAt ?? null) : (detail?.header.generatedAt ?? null), changes: c.available ? c : null }))
-      .catch((e) => setSnapError(getErrorMessage(e)))
-  }, [runId, detail])
+      .catch((e) => setSnapError(payrollError(e, tr)))
+  }, [runId, detail, tr])
 
   const columns = useMemo(
     () => [
@@ -245,7 +257,17 @@ export default function PayrollRunDetailPage() {
           return <span className={cls}>{r.editCount}</span>
         },
       }),
-      columnHelper.accessor('paidDayFraction', { header: tr('payroll.run.col.days'), size: 70 }),
+      /* script 130: on full salary the days are not deducted - said in the cell, so the grid and the payslip agree */
+      columnHelper.accessor('paidDayFraction', {
+        header: tr('payroll.run.col.days'),
+        size: 70,
+        cell: (c) => {
+          const v = c.getValue()
+          if (basisKey(c.row.original.payBasis) !== 'Full') return v
+          return <span className="pr-muted pr-nowrap" title={tr('payroll.slip.attNotDeducted')}>{v ?? '—'} · {tr('payroll.run.daysNotDeducted')}</span>
+        },
+        meta: { filterText: (v, row) => (basisKey(row.payBasis) === 'Full' ? `${v ?? '—'} · ${tr('payroll.run.daysNotDeducted')}` : String(v ?? '')) },
+      }),
       columnHelper.accessor('overtimeMinutes', { header: tr('payroll.run.col.otMin'), size: 80 }),
       // Money columns group thousands and print an em-dash for null, so all four match on what
       // they print — a payroll figure is always four digits or more, where raw and printed differ.
@@ -274,8 +296,8 @@ export default function PayrollRunDetailPage() {
         header: '⚠',
         size: 44,
         cell: (c) => {
-          const n = c.row.original.notes
-          return n && n.trim() !== '' ? <span title={n}>⚠</span> : null
+          const n = payslipNotes(c.row.original.notes, tr).warning
+          return n ? <span title={n}>⚠</span> : null
         },
       }),
       // An UNPAID payslip prints a dash whatever paymentMethod holds, so the match has to be on
@@ -298,7 +320,8 @@ export default function PayrollRunDetailPage() {
   const table = useReactTable({
     data: gridData,
     columns,
-    state: { sorting, globalFilter, columnFilters },
+    // script 130: a supplemental run has no pay basis, so no Basis column
+    state: { sorting, globalFilter, columnFilters, columnVisibility: { basis: h?.runType !== 'Supplemental' } },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onColumnFiltersChange: setColumnFilters,
@@ -350,7 +373,8 @@ export default function PayrollRunDetailPage() {
               <span className={runBasis === 'Full' ? 'pr-chip pr-chip-full' : 'pr-chip'}>
                 {tr('payroll.basis.title')}: {tr(`payroll.basis.${runBasis}`)}
               </span>
-              {(changes.run?.ownBasisCount ?? 0) > 0 && <> · {tr('payroll.basis.others', { count: changes.run?.ownBasisCount ?? 0 })}</>}
+              {/* script 130: only the people whose own basis differs from the run's */}
+              {setOtherwise > 0 && <> · {tr('payroll.basis.others', { count: setOtherwise })}</>}
               {mayBasis && (
                 <>
                   {' '}
@@ -424,9 +448,9 @@ export default function PayrollRunDetailPage() {
           {h.runType === 'Supplemental' && (
             <div className="pr-muted">{tr('payroll.run.noStatutory')}</div>
           )}
-          {t.payslipsWithWarnings > 0 && (
+          {warned.length > 0 && (
             <button className="pr-warn-link" onClick={() => setWarningsOnly((v) => !v)}>
-              {tr('payroll.run.warnings', { count: t.payslipsWithWarnings })} — {warningsOnly ? tr('payroll.run.showAll') : tr('payroll.run.showOnly')}
+              {tr('payroll.run.warnings', { count: warned.length })} — {warningsOnly ? tr('payroll.run.showAll') : tr('payroll.run.showOnly')}
             </button>
           )}
         </div>
@@ -437,7 +461,7 @@ export default function PayrollRunDetailPage() {
       <SisPostingCard runId={runId} runStatus={h.status} />
 
       {/* actions by status — an approved run renders none of these */}
-      {error && <div className="wf-balance-warn">{error}</div>}
+      {error && <div className="wf-balance-warn" dir="auto">{error}</div>}
 
       {/* THE FACT IS SHOWN TO EVERYONE; THE FIX ONLY TO WHOEVER CAN APPLY IT. A reader without
           PAYROLL_RUN still needs to know these payslips no longer match their data — that is exactly
@@ -477,6 +501,9 @@ export default function PayrollRunDetailPage() {
         </div>
       )}
 
+      {h.status === 'Draft' && canRun && h.generatedAt && outOfDate && (
+        <div className="pr-muted">{tr('payroll.run.sendStale')}</div>
+      )}
       <div className="pr-actions">
         {h.status === 'Draft' && (
           <>
@@ -493,7 +520,9 @@ export default function PayrollRunDetailPage() {
                     ? tr('payroll.run.generateSupplemental')
                     : h.generatedAt ? tr('payroll.run.regenerateFull') : tr('payroll.run.generate')}
                 </Button>
-                <Button variant="default" disabled={busy || !h.generatedAt}
+                {/* script 130: a run that reads out of date is refused by the server; regenerate it first */}
+                <Button variant="default" disabled={busy || !h.generatedAt || outOfDate}
+                  title={outOfDate ? tr('payroll.run.sendStale') : undefined}
                   onClick={() => act(() => payrollRunsService.sendToReview(runId), false)}>
                   {tr('payroll.run.sendToReview')}
                 </Button>
@@ -542,6 +571,48 @@ export default function PayrollRunDetailPage() {
           </>
         )}
       </div>
+
+      {/* SCRIPT 130: BEFORE THE FIRST GENERATE, the people the run will pay - each with their pay basis ("Change…" sets one
+          person's before any payslip exists) and what holds their month back. The cheap path for a month whose attendance
+          is not ready: the run on full salary, and only the people who are ready set to attendance. */}
+      {h.runType === 'Primary' && h.status === 'Draft' && !h.generatedAt && people && people.length > 0 && (
+        <div className="pr-card">
+          <div className="pr-card-title">{tr('payroll.people.title', { count: people.length })}</div>
+          <div className="pr-muted">{tr(mayBasis ? 'payroll.people.hintSet' : 'payroll.people.hint')}</div>
+          <ul className="pr-people">
+            {people.map((p) => {
+              const own = p.isOwn ? basisKey(p.basis) : null
+              /* one's own row, as in the Basis column: only the Owner and the Admin change it, with the red note (O1) */
+              const ownBlocked = ownChangeBlocked(p.isViewerOwn, viewerFull || Boolean(user?.fullAccess))
+              const chip = (
+                <span className={basisKey(p.basis) === 'Full' ? 'pr-chip pr-chip-full' : 'pr-chip'} title={p.ownReason ?? undefined}>
+                  {tr(`payroll.basis.short.${basisKey(p.basis)}`)}{p.isOwn ? ' •' : ''}
+                </span>
+              )
+              return (
+                <li key={p.employeeId} className="pr-person">
+                  <div className="pr-person-name">
+                    <bdi>{p.employeeName}</bdi>{p.branchName && <span className="pr-muted"> · <bdi>{p.branchName}</bdi></span>}
+                    {mayBasis && ownBlocked && <div className="pr-muted">{tr('payroll.people.ownBlocked')}</div>}
+                  </div>
+                  <div className="pr-person-basis">
+                    {mayBasis && !ownBlocked ? (
+                      <button type="button" className="pr-link-button pr-cell-button" aria-label={tr('payroll.basis.change')}
+                        onClick={() => setBasisFor({ person: { employeeId: p.employeeId, name: p.employeeName, own }, ownPay: Boolean(p.isViewerOwn) })}>
+                        {chip}
+                      </button>
+                    ) : chip}
+                  </div>
+                  <div className={p.isReady ? 'pr-person-ready' : basisKey(p.basis) === 'Attendance' ? 'pr-person-ready pr-red-text' : 'pr-person-ready pr-muted'}>
+                    {p.isReady ? tr('payroll.people.ready') : tr('payroll.people.notReady', { counts: readinessCountsText(p, tr) })}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          {people.some((p) => p.isOwn) && <div className="pr-muted">{tr('payroll.basis.dotLegend')}</div>}
+        </div>
+      )}
 
       {/* SCRIPT 128: EVERYTHING CHANGED BY HAND - the run's pay basis, the people paid the other way, every line
           edited or added (computed -> new, the effect, the reason, who and when, its state), and the record. Never
@@ -609,7 +680,7 @@ export default function PayrollRunDetailPage() {
                   <Table.Tr
                     key={row.id}
                     style={{ cursor: 'pointer' }}
-                    onClick={() => navigate(`/payroll/payslips/${row.original.payslipId}`)}
+                    onClick={() => navigate(payslipHref(row.original.payslipId, runId, row.original.employeeId))}
                   >
                     {row.getVisibleCells().map((cell) => (
                       <Table.Td key={cell.id}>
@@ -675,13 +746,28 @@ export default function PayrollRunDetailPage() {
             <Button size="compact-sm" variant="light" onClick={openApprove}>{tr('payroll.approve.reloadButton')}</Button>
           </div>
         )}
+        {/* script 130: the run reads out of date - the server refuses Approve; say why, and what changed */}
+        {approval === 'Stale' && (
+          <div className="pr-red-note">
+            <b>{tr('payroll.approve.stale')}</b>
+            {stale.people.length > 0 && (
+              <ul className="pr-approve-warnings">
+                {stale.people.map((p) => (
+                  <li key={p.employeeId}><bdi>{p.name}</bdi>: {p.sources.map((src) => tr(`payroll.run.source.${src}`)).join(tr('payroll.server.listJoin'))}</li>
+                ))}
+                {stale.morePeople > 0 && <li>{tr('payroll.run.staleMore', { count: stale.morePeople })}</li>}
+              </ul>
+            )}
+            {stale.runWide && <div>{tr('payroll.run.staleRunWide')}</div>}
+          </div>
+        )}
         {approval === 'Blocked' && <div className="pr-red-note">{tr('payroll.approve.notReady')}</div>}
         {/* SCRIPT 128: a hand edit can leave a payslip with a negative net or another warning - named before the lock */}
         {warned.length > 0 && (
           <div className="pr-red-note">
             <b>{tr('payroll.approve.warnings', { count: warned.length })}</b>
             <ul className="pr-approve-warnings">
-              {warned.map((s) => <li key={s.payslipId}><bdi>{s.employeeName}</bdi>: <bdi>{s.notes}</bdi></li>)}
+              {warned.map((s) => <li key={s.payslipId}><bdi>{s.employeeName}</bdi>: <bdi>{payslipNotes(s.notes, tr).warning}</bdi></li>)}
             </ul>
           </div>
         )}
@@ -705,7 +791,7 @@ export default function PayrollRunDetailPage() {
             />
           </div>
         )}
-        {error && <div className="wf-balance-warn">{error}</div>}
+        {error && <div className="wf-balance-warn" dir="auto">{error}</div>}
         <div className="pr-actions">
           <Button
             disabled={busy || approval !== 'Ready'}
@@ -732,7 +818,7 @@ export default function PayrollRunDetailPage() {
         <Textarea value={cancelReason} minRows={2}
           placeholder={tr('payroll.cancel.reasonPlaceholder')} disabled={busy}
           onChange={(e) => setCancelReason(e.currentTarget.value)} />
-        {error && <div className="wf-balance-warn">{error}</div>}
+        {error && <div className="wf-balance-warn" dir="auto">{error}</div>}
         <div className="pr-actions">
           <Button color="red" disabled={busy || cancelReason.trim() === ''}
             onClick={() => act(() => payrollRunsService.cancel(runId, cancelReason.trim()))}>

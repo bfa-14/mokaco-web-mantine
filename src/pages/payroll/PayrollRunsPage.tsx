@@ -23,6 +23,7 @@ import { dateTime } from '../workflow/workflowFormat'
 import { leaveTypesService } from '../../services/hrService'
 import type { AttendanceReadiness, PayBasis, PayrollRunListItem, PayrollRunType } from '../../types/payroll'
 import type { LeaveType } from '../../types/hr'
+import { payrollError } from './payrollChangeUi'
 import './payroll.css'
 
 const EMPTY_RUNS: PayrollRunListItem[] = []
@@ -212,6 +213,8 @@ export default function PayrollRunsPage() {
   }, [creating, period, runType])
 
   const ready = readiness?.key === period ? readiness.data : null
+  /** Script 130: a primary created on full salary - attendance that is not ready does not stop it. */
+  const fullCreate = runType === 'Primary' && canBasis && payBasis === 'Full'
 
   /** The picker hands back 'YYYY-MM-DD'; the run's period is 'yyyy-MM'. Empty is ignored — the
    *  form always names a month, exactly as the native input's slice always produced one. */
@@ -237,12 +240,12 @@ export default function PayrollRunsPage() {
       // The procedure's refusal, verbatim — and for a supplemental this is the ONLY gate the user
       // sees: "nothing for a supplemental to pay", "one open supplemental already". (It may be created
       // at any time now — the "primary is not locked yet" refusal is gone, SQL 81.) Each names its
-      // own cause better than a pre-check could.
-      setError(getErrorMessage(e))
+      // own cause better than a pre-check could. (Script 130: in the page's language where it is a payroll sentence.)
+      setError(payrollError(e, t))
     } finally {
       setSaving(false)
     }
-  }, [period, notes, runType, payBasis, basisReason, navigate])
+  }, [period, notes, runType, payBasis, basisReason, navigate, t])
 
   const statusCell = useCallback((s: string) => {
     const cls =
@@ -486,13 +489,14 @@ export default function PayrollRunsPage() {
             </div>
           )}
 
-          {/* the gate, visible */}
+          {/* the gate, visible. SCRIPT 130: on full salary the counts do not stop the run - the panel is neutral (blue), not
+              the red "not ready" of a run by attendance */}
           {runType === 'Primary' && ready && (
-            <div className={ready.isReady ? 'pr-ready pr-ready-ok' : 'pr-ready pr-ready-bad'}>
+            <div className={ready.isReady ? 'pr-ready pr-ready-ok' : fullCreate ? 'pr-ready pr-ready-info' : 'pr-ready pr-ready-bad'}>
               {READINESS_ITEMS.map((it) => {
                 const n = ready[it.key] as number
                 return (
-                  <span key={it.key} className={n > 0 ? 'pr-ready-item pr-ready-item-bad' : 'pr-ready-item'}>
+                  <span key={it.key} className={n > 0 ? (fullCreate ? 'pr-ready-item pr-ready-item-info' : 'pr-ready-item pr-ready-item-bad') : 'pr-ready-item'}>
                     {n > 0 ? <Link to={it.to(ready)}>{t(`payroll.runs.ready.${it.key}`)}: {n}</Link> : <>{t(`payroll.runs.ready.${it.key}`)}: 0</>}
                   </span>
                 )
@@ -528,7 +532,7 @@ export default function PayrollRunsPage() {
                 </span>
               )}
               <div className="pr-ready-verdict">
-                {ready.isReady ? t('payroll.runs.ready.verdictReady') : t('payroll.runs.ready.verdictNotReady')}
+                {ready.isReady ? t('payroll.runs.ready.verdictReady') : fullCreate ? t('payroll.basis.fullVerdict') : t('payroll.runs.ready.verdictNotReady')}
                 {/* A primary may be run on any day of its period (SQL 81): the counts cover the days
                     up to today, and the days still to come are paid as scheduled. Said only while
                     the period is still running, which is the only time it is true. */}
@@ -536,13 +540,19 @@ export default function PayrollRunsPage() {
                   <> {t('payroll.runs.ready.upToToday')}</>
                 )}
               </div>
-              {/* SCRIPT 128: on full salary attendance does not stop the run; by attendance, the way round it */}
-              {canBasis && payBasis === 'Full' && <div className="pr-muted">{t('payroll.basis.fullNoBlock')}</div>}
-              {canBasis && payBasis === 'Attendance' && !ready.isReady && <div className="pr-muted">{t('payroll.basis.createWorkaround')}</div>}
+              {/* SCRIPT 128: on full salary attendance does not stop the run; by attendance, the way round it (script 130: the
+                  cheap path - generate on full salary, then set only the people who are ready to attendance) */}
+              {fullCreate && !ready.isReady && <div className="pr-muted">{t('payroll.basis.fullNoBlock')}</div>}
+              {canBasis && payBasis === 'Attendance' && !ready.isReady && (
+                <div className="pr-muted">
+                  {t('payroll.basis.createWorkaround')}{' '}
+                  <Button size="compact-xs" variant="light" disabled={saving} onClick={() => setPayBasis('Full')}>{t('payroll.basis.useFull')}</Button>
+                </div>
+              )}
             </div>
           )}
 
-          {error && <div className="wf-balance-warn">{error}</div>}
+          {error && <div className="wf-balance-warn" dir="auto">{error}</div>}
           {/* Readiness governs Create for a PRIMARY only. A supplemental is enabled straight away
               and let through to the procedure, which owns its three refusals — a client-side
               pre-check would be a fourth opinion about rules it cannot see. */}

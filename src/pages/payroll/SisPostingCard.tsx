@@ -24,6 +24,7 @@ import {
   SIS_POLL_MS,
   type SisSentence,
 } from './sisPostingRules'
+import { sisProblemsText } from './payrollServerWords'
 import '../bookings/payments.css'
 
 const money = (v: number | null | undefined) =>
@@ -103,7 +104,8 @@ export function SisPostingCard({ runId, runStatus }: { runId: number; runStatus:
 
   function say(sentence: SisSentence | null): string | null {
     if (!sentence) return null
-    return 'text' in sentence ? sentence.text : t(sentence.key, ltrAll(sentence.values))
+    // script 130: the planner's "branch has no SIS branch" sentences in the page's language; SIS's own words as they came
+    return 'text' in sentence ? (sisProblemsText(sentence.text, t) ?? sentence.text) : t(sentence.key, ltrAll(sentence.values))
   }
 
   async function post() {
@@ -177,7 +179,7 @@ export function SisPostingCard({ runId, runStatus }: { runId: number; runStatus:
           <ul className="sis-problems">
             {problems.map((p) => (
               <li key={p} dir="auto">
-                {p}
+                {sisProblemsText(p, t) ?? p}
               </li>
             ))}
           </ul>
@@ -271,7 +273,7 @@ export function SisPostingCard({ runId, runStatus }: { runId: number; runStatus:
                     {t('sis.run.attempt', { n: a.attempt })} · {t(`sis.run.status.${a.status}`)}
                   </strong>{' '}
                   · {t(a.trigger === 'Approve' ? 'sis.run.byApproval' : 'sis.run.byHand')}
-                  {a.message && <div dir="auto">{a.message}</div>}
+                  {a.message && <div dir="auto">{sisProblemsText(a.message, t) ?? a.message}</div>}
                   <div className="pay-sub">
                     {stamp(a.startedAtUtc)}
                     {a.userName && <> · {a.userName}</>}
