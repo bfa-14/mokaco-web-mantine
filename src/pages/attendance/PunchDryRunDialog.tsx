@@ -202,6 +202,8 @@ export function PunchDryRunDialog({
 /** A move's reason: the rule's words from its code (the punches around it are not in this answer: the short forms; the
     server's own sentence, with its times, is the cell's tooltip). */
 function moveReason(m: PunchAutoDryRun['moves'][number], w: ReturnType<typeof punchWords>): string {
+  // A placement the run takes away has no code: the punch counts where it would without it.
+  if (!m.reasonCode && !m.role) return w.t('attendance.punches.reason.removed', { day: w.shortDay(m.toWorkDate) })
   return autoReasonWords(
     {
       rawLogId: m.rawLogId, punchTimeUtc: m.punchTimeUtc, punchType: 0, source: '', deviceId: null, deviceName: null, serialNumber: null,

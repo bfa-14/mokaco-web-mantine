@@ -120,7 +120,8 @@ export function PunchPlacementDialog({
       .catch((err) => {
         if (cancelled) return
         const message = punchRefusal(err, t)
-        setAnswer({ key, status: 'error', message, manual: manualDayOf(String((err as Error)?.message ?? '')) })
+        const said = String((err as Error)?.message ?? '')
+        setAnswer({ key, status: 'error', message, manual: ask.kind === 'place' ? manualDayOf(said, ask.workDate, ask.currentDay?.workDate) : null })
       })
     return () => {
       cancelled = true

@@ -179,8 +179,22 @@ export function buildTodayBoard(input: {
     const punch = dayBefore.get(record.attendanceId)
     return punch !== undefined && (punch === null || sameMinute(punch, record.firstInUtc)) ? record.firstInUtc : null
   }
-  /** ...and it is the day's only reading (a lone In): the person is not shown as at work since then. */
-  const onlyYesterdayOut = (record: TodayRecord) => !!yesterdayOutOf(record) && !record.lastOutUtc
+  /**
+   * Where the record puts the person. With a first punch that may be last night's time out the day is read without it:
+   * alone, it is a punch to check (never "in since 00:28"); followed by punches that pair with it, the next one is the
+   * arrival and the person is at work since the last one; followed by punches that do not pair with it, they pair
+   * without it and the person has left.
+   */
+  const groupOf = (record: TodayRecord): TodayGroup => {
+    if (!yesterdayOutOf(record)) return presence(record)
+    if (!record.lastOutUtc) return 'check'
+    return record.hasAnomaly ? 'left' : 'in'
+  }
+  /** The record's times as the board shows them: at work since the arrival, with nothing worked yet. */
+  const timesOf = (record: TodayRecord, group: TodayGroup) =>
+    group === 'in' && yesterdayOutOf(record)
+      ? { firstIn: record.lastOutUtc, lastOut: null, workedMinutes: 0 }
+      : { firstIn: record.firstInUtc, lastOut: record.lastOutUtc, workedMinutes: record.workedMinutes }
   const isToday = (date: string) => date.slice(0, 10) === today
   const roster = input.roster.filter((r) => isToday(r.workDate))
   const records = new Map(input.records.filter((r) => isToday(r.workDate)).map((r) => [r.employeeId, r]))
@@ -199,15 +213,13 @@ export function buildTodayBoard(input: {
     const shiftEnd = hhmm(row.endTime)
 
     if (record && hasPunch(record)) {
-      const person = blank(row.employeeId, row.fullName, onlyYesterdayOut(record) ? 'check' : presence(record))
+      const person = blank(row.employeeId, row.fullName, groupOf(record))
       Object.assign(person, {
         shiftName: row.shiftName,
         shiftStart,
         shiftEnd,
-        firstIn: record.firstInUtc,
-        lastOut: record.lastOutUtc,
+        ...timesOf(record, person.group),
         lateMinutes: record.lateMinutes,
-        workedMinutes: record.workedMinutes,
         onRestDay: row.isRestDay,
         attendanceId: record.attendanceId,
         yesterdayOut: yesterdayOutOf(record),
@@ -251,11 +263,9 @@ export function buildTodayBoard(input: {
   for (const record of records.values()) {
     if (seen.has(record.employeeId) || !hasPunch(record)) continue
     seen.add(record.employeeId)
-    const person = blank(record.employeeId, record.fullName, onlyYesterdayOut(record) ? 'check' : presence(record))
-    person.firstIn = record.firstInUtc
-    person.lastOut = record.lastOutUtc
+    const person = blank(record.employeeId, record.fullName, groupOf(record))
+    Object.assign(person, timesOf(record, person.group))
     person.lateMinutes = record.lateMinutes
-    person.workedMinutes = record.workedMinutes
     person.attendanceId = record.attendanceId
     person.yesterdayOut = yesterdayOutOf(record)
     people.push(person)

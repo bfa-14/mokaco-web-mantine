@@ -281,8 +281,8 @@ export interface PunchMenuItem {
   /** The day the placement names, 'yyyy-MM-dd' (take-back: the day the punch counts on now). */
   workDate: string
   role: PunchRole | null
-  /** Why the item cannot be used now (the day the punch would leave is paid); null when it can. */
-  blocked: 'paid' | null
+  /** Why the item cannot be used now (the day the punch would leave is paid; a take-back off a day entered by hand); null when it can. */
+  blocked: 'paid' | 'manual' | null
 }
 
 /** Whether the punch is the first one counted on its own date, before noon: the one that may be the day before's out. */
@@ -321,7 +321,10 @@ export function punchMenu(p: DayPunch, punches: readonly DayPunch[], days: reado
   if (p.readAs !== 'IN') items.push({ action: 'readIn', workDate: counts, role: 'IN', blocked })
   if (p.readAs !== 'OUT') items.push({ action: 'readOut', workDate: counts, role: 'OUT', blocked })
   if (p.readAs !== null) items.push({ action: 'skip', workDate: counts, role: 'SKIP', blocked })
-  if (placement) items.push({ action: 'takeBack', workDate: counts, role: null, blocked })
+  // Taking a placement back off a day entered by hand is refused (its figures were made with the punch): that day goes
+  // back to the machine first, from its own banner.
+  const countsManual = days.find((d) => dateOf(d.workDate) === counts)?.isManual ?? false
+  if (placement) items.push({ action: 'takeBack', workDate: counts, role: null, blocked: blocked ?? (countsManual ? 'manual' : null) })
   return items
 }
 
@@ -592,6 +595,8 @@ export function punchServerText(text: string | null | undefined, w: Pick<PunchWo
   if (m) return w.t(`${S}manual`, { day: d(m[1]) })
   m = new RegExp(`^${DAY} is paid: a punch cannot be taken off a paid day\\. Raise a payroll adjustment instead\\.$`).exec(text)
   if (m) return w.t(`${S}paidSource`, { day: d(m[1]) })
+  m = new RegExp(`^${DAY} is paid: a punch cannot be put back on a paid day\\. Raise a payroll adjustment instead\\.$`).exec(text)
+  if (m) return w.t(`${S}paidReturn`, { day: d(m[1]) })
   m = new RegExp(`^${DAY} is paid: it cannot be given back to the machine\\. Raise a payroll adjustment instead\\.$`).exec(text)
   if (m) return w.t(`${S}paidGiveBack`, { day: d(m[1]) })
   m = new RegExp(`^${DAY} is paid: its figures stay as they were paid\\. ${DAY} stops counting this punch\\.$`).exec(text)
@@ -609,14 +614,31 @@ export function punchServerText(text: string | null | undefined, w: Pick<PunchWo
 export type ManualDay = 'target' | 'current' | null
 
 /**
- * The server's "<day> was entered by hand" refusals of a placement. About the day the punch would join, the sentence
- * names the one-step way out (the dialog's give-back box); about the day the punch counts on now, that day is given back
- * first, on its own - the box would give back the wrong day.
+ * The server's "<day> was entered by hand" refusals of a placement, decided by the day the sentence names (the plain
+ * sentence is the same for both days). About the day the punch would join (`workDate`), the dialog's give-back box is
+ * the one-step way out; about the day the punch counts on now (`currentDay`, when it is another day), that day is given
+ * back first, on its own - the box would give back the wrong day. Null for any other sentence or day.
  */
-export function manualDayOf(message: string): ManualDay {
-  if (/ was entered by hand\. Give it back to the machine first — or choose 'Give /.test(message)) return 'target'
-  if (/ was entered by hand\. Give it back to the machine first\.$/.test(message)) return 'current'
+export function manualDayOf(message: string, workDate: string, currentDay?: string | null): ManualDay {
+  const m = new RegExp(`^${DAY} was entered by hand\\. Give it back to the machine first`).exec(message)
+  if (!m) return null
+  if (serverDayIs(m[1], workDate)) return 'target'
+  if (currentDay && dateOf(currentDay) !== dateOf(workDate) && serverDayIs(m[1], currentDay)) return 'current'
   return null
+}
+
+/** Whether a server day ('Wed 11 Nov' or '11 Nov') is the date 'yyyy-MM-dd[...]'. */
+function serverDayIs(text: string, day: string): boolean {
+  const m = /(\d{1,2}) ([A-Z][a-z]{2})$/.exec(text)
+  return !!m && Number(m[1]) === Number(day.slice(8, 10)) && EN_MONTHS.indexOf(m[2]) + 1 === Number(day.slice(5, 7))
+}
+
+/**
+ * The key of a decision line on My attendance (attendance.my.type.*): a punch check that holds nothing (a first punch
+ * that may be last night's time out) is "Punches being checked", without "overtime held 0m".
+ */
+export function myDecisionType(d: { type: string; minutes?: number | null }): string {
+  return d.type === 'PunchCheck' && !(d.minutes ?? 0) ? 'PunchCheckNothingHeld' : d.type
 }
 
 /** A server sentence to show: translated when known, else as written with its direction isolated. */

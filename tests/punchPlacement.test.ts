@@ -25,6 +25,7 @@ import {
   punchDayShort,
   punchKeysLine,
   punchLine,
+  myDecisionType,
   punchMenu,
   punchMenuLabel,
   punchServerText,
@@ -232,6 +233,14 @@ test('a punch on a paid day cannot be taken off it; placing onto a paid day is a
   assert.ok(punchMenu(onPaid, [onPaid], paidBefore).every((m) => m.blocked === null))
 })
 
+test('a placement cannot be taken back off a day entered by hand (the server refuses it); the other choices stay', () => {
+  // owner[0]: 00:40 placed on the 10th as its time out; the 10th then entered by hand
+  const manual = days.map((d) => (d.workDate.startsWith('2026-11-10') ? { ...d, isManual: true } : d))
+  const menu = punchMenu(owner[0], owner, manual)
+  assert.deepEqual(menu.map((m) => [m.action, m.blocked]), [['keep', null], ['readIn', null], ['skip', null], ['takeBack', 'manual']])
+  assert.ok(punchMenu(owner[0], owner, days).every((m) => m.blocked === null))
+})
+
 const fig = (over: Partial<PunchDayFigures>): PunchDayFigures => ({
   workDate: '2026-11-10T00:00:00', attendanceId: 9, status: 'Absent', firstInUtc: null, lastOutUtc: null, workedMinutes: 0,
   overtimeMinutes: 0, heldMinutes: 0, anomalies: [], checkReasons: [], isManual: false, isPaid: false, ...over,
@@ -342,6 +351,8 @@ test('the server\'s refusals and notes in the reader\'s words; anything else is 
     ['This punch has no placement to take back.', 'This punch has no placement to take back.'],
     ['This check was answered when the day was entered by hand.', 'This check was answered when the day was entered by hand.'],
     ['This period is paid — raise a payroll adjustment instead.', 'This period is paid — raise a payroll adjustment instead.'],
+    ['Sun 1 Nov is paid: a punch cannot be put back on a paid day. Raise a payroll adjustment instead.',
+      'Sun 1 Nov is paid: a punch cannot be put back on a paid day. Raise a payroll adjustment instead.'],
   ]
   for (const [server, said] of cases) assert.equal(plain(punchServerText(server, en) ?? '(null)'), said, server)
   assert.equal(punchServerText('Something nobody wrote here.', en), null)
@@ -397,12 +408,21 @@ test('a terminal\'s keys in words (DESIGN 6.6)', () => {
 test('a refusal about a day entered by hand says which day it is about (the give-back box is for the target only)', () => {
   // The day the punch would join: the one-step way out is offered.
   assert.equal(
-    manualDayOf("Tue 10 Nov was entered by hand. Give it back to the machine first — or choose 'Give 10 Nov back and make 00:40 its time out'."),
+    manualDayOf(
+      "Tue 10 Nov was entered by hand. Give it back to the machine first — or choose 'Give 10 Nov back and make 00:40 its time out'.",
+      '2026-11-10',
+      '2026-11-11',
+    ),
     'target',
   )
   // The day the punch counts on now: that day goes back first, on its own.
-  assert.equal(manualDayOf('Wed 11 Nov was entered by hand. Give it back to the machine first.'), 'current')
-  assert.equal(manualDayOf('Attendance is being processed; try again in a moment.'), null)
+  assert.equal(manualDayOf('Wed 11 Nov was entered by hand. Give it back to the machine first.', '2026-11-10', '2026-11-11T00:00:00'), 'current')
+  // "Keep it on Wed 11 Nov" for a punch the rule put on the 10th, the 11th entered by hand: the plain sentence names the
+  // day it would join - the box gives the 11th back, no button offers the 10th (which was never entered by hand).
+  assert.equal(manualDayOf('Wed 11 Nov was entered by hand. Give it back to the machine first.', '2026-11-11', '2026-11-10'), 'target')
+  // A day that is neither (a take-back's day it would go back to): no way out offered here.
+  assert.equal(manualDayOf('Thu 12 Nov was entered by hand. Give it back to the machine first.', '2026-11-11', '2026-11-10'), null)
+  assert.equal(manualDayOf('Attendance is being processed; try again in a moment.', '2026-11-10'), null)
 })
 
 test('the API sentences added by the review are translated', () => {
@@ -413,4 +433,19 @@ test('the API sentences added by the review are translated', () => {
   )
   assert.equal(punchServerText('The note can be at most 300 characters.', words), 'attendance.punches.server.noteTooLong')
   assert.equal(punchServerText('Device not found.', words), 'attendance.punches.server.deviceNotFound')
+})
+
+test('My attendance: a punch check that holds nothing does not say "overtime held 0m"', () => {
+  assert.equal(myDecisionType({ type: 'PunchCheck', minutes: 0 }), 'PunchCheckNothingHeld')
+  assert.equal(myDecisionType({ type: 'PunchCheck', minutes: null }), 'PunchCheckNothingHeld')
+  assert.equal(myDecisionType({ type: 'PunchCheck', minutes: 123 }), 'PunchCheck')
+  assert.equal(myDecisionType({ type: 'LateArrival', minutes: 0 }), 'LateArrival')
+  assert.equal(en.t('attendance.my.type.PunchCheckNothingHeld'), 'Punches being checked')
+  assert.ok(/[؀-ۿ]/.test(ar.t('attendance.my.type.PunchCheckNothingHeld')))
+  assert.ok(!ar.t('attendance.my.type.PunchCheckNothingHeld').includes('0'))
+})
+
+test('a month\'s run that takes a placement away says where the punch counts again', () => {
+  assert.equal(en.t('attendance.punches.reason.removed', { day: 'Sun 1 Nov' }), 'No longer placed by the rule: it counts on Sun 1 Nov again')
+  assert.ok(/[؀-ۿ]/.test(ar.t('attendance.punches.reason.removed', { day: 'Sun 1 Nov' })))
 })

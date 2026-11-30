@@ -11,7 +11,7 @@ import { ReportDayDialog, reportStateText } from './DayReports'
 import { useLanguage } from '../../i18n/useLanguage'
 import { currentLocale } from '../../i18n'
 import { formatDayLabel, formatMinutes, formatTime } from './attendanceFormat'
-import { isOutOnly, outOnlyWords } from './punchPlacement'
+import { isOutOnly, myDecisionType, outOnlyWords } from './punchPlacement'
 import { StatusBadge } from './attendanceShared'
 import './attendance.css'
 
@@ -226,7 +226,7 @@ function TodayCard({ data }: { data: MyAttendance }) {
 }
 
 function decisionText(d: MyDayDecision, t: T): string {
-  const what = t(`attendance.my.type.${d.type}`, { minutes: formatMinutes(d.minutes), defaultValue: d.type })
+  const what = t(`attendance.my.type.${myDecisionType(d)}`, { minutes: formatMinutes(d.minutes), defaultValue: d.type })
   const ruling = d.decision ? t(`attendance.my.decision.${d.decision}`) : t('attendance.my.decision.waiting')
   return `${what} — ${ruling}`
 }

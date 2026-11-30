@@ -139,6 +139,8 @@ export const DayPunchesPanel = forwardRef<HTMLDivElement, {
                             title={
                               item.blocked === 'paid'
                                 ? t('attendance.punches.menu.paid')
+                                : item.blocked === 'manual'
+                                  ? t('attendance.punches.menu.manual')
                                 : item.action === 'takeBack' && p.placement?.source === 'Auto'
                                   ? t('attendance.punches.menu.takeBackAuto')
                                   : undefined

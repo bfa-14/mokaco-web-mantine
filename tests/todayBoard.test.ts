@@ -144,8 +144,10 @@ test('a first punch in the small hours that may be last night\'s time out (scrip
       record(1, 'Ali', '00:28', null, true),
       // Unrostered, the same lone punch.
       record(2, 'Rana', '00:40', null, true),
-      // Later punches too: still where its punches put it, with the warning beside it.
+      // Then the arrival (the two pair): at work since 08:00, with the warning beside it - never "left, worked 7h 45m".
       record(3, 'Joe', '00:15', '08:00', false),
+      // Then punches that do not pair with it: they pair without it, the person has left.
+      record(5, 'Maya', '00:10', '15:10', true),
       // A lone 00:20 without an open check stays "in" as before.
       record(4, 'Sami', '00:20', null, true),
     ],
@@ -155,14 +157,18 @@ test('a first punch in the small hours that may be last night\'s time out (scrip
       { attendanceId: 10, punchUtc: `${T}T00:28:00` },
       { attendanceId: 20, punchUtc: null },
       { attendanceId: 30, punchUtc: `${T}T00:15:00` },
+      { attendanceId: 50, punchUtc: `${T}T00:10:00` },
     ],
   })
   assert.deepEqual(board.groups.check.map((p) => [p.name, p.yesterdayOut, p.shiftStart]), [
     ['Ali', `${T}T00:28:00`, '10:00'],
     ['Rana', `${T}T00:40:00`, null],
   ])
-  assert.deepEqual(board.groups.left.map((p) => [p.name, p.yesterdayOut]), [['Joe', `${T}T00:15:00`]])
-  assert.deepEqual(board.groups.in.map((p) => [p.name, p.yesterdayOut]), [['Sami', null]])
+  assert.deepEqual(board.groups.left.map((p) => [p.name, p.yesterdayOut]), [['Maya', `${T}T00:10:00`]])
+  assert.deepEqual(board.groups.in.map((p) => [p.name, p.yesterdayOut, p.firstIn, p.lastOut, p.workedMinutes]), [
+    ['Sami', null, `${T}T00:20:00`, null, 0],
+    ['Joe', `${T}T00:15:00`, `${T}T08:00:00`, null, 0],
+  ])
   // Not counted as arrived; counted on their own.
-  assert.deepEqual([board.arrived, board.check, board.notYet], [2, 2, 0])
+  assert.deepEqual([board.arrived, board.check, board.notYet], [3, 2, 0])
 })

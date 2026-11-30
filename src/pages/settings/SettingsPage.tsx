@@ -31,6 +31,7 @@ import { LanguageRow } from './LanguageSection'
 import { GoogleSignInSection } from './GoogleSignInSection'
 import { PaymentGatewaysSection } from './PaymentGatewaysSection'
 import { SisLinkSection } from './SisLinkSection'
+import { punchAutoFromOf, settingRefusalWords } from './settingValues'
 import { ACCESS_MANAGE_PERMISSION } from '../../types/access'
 import './settings.css'
 
@@ -170,10 +171,14 @@ export default function SettingsPage() {
         description: setting.description,
       })
 
+      // Script 131: a new PunchAutoFrom date is followed by the days already built, in the background (the API's job).
+      const follows = setting.settingKey === 'PunchAutoFrom' && punchAutoFromOf(setting.settingValue) !== punchAutoFromOf(value)
       notifications.show({
-        message: t('settings.rows.saved', { title: titleOf(setting) }),
+        message: follows
+          ? `${t('settings.rows.saved', { title: titleOf(setting) })} ${t('settings.rows.punchAutoFollows')}`
+          : t('settings.rows.saved', { title: titleOf(setting) }),
         color: 'green',
-        autoClose: 2500,
+        autoClose: follows ? 8000 : 2500,
       })
 
       // The help flag changes every other page in the app, so push it out at once.
@@ -183,7 +188,7 @@ export default function SettingsPage() {
 
       await load()
     } catch (err) {
-      notifications.show({ message: getErrorMessage(err), color: 'red', autoClose: 4000 })
+      notifications.show({ message: settingRefusalWords(getErrorMessage(err), t), color: 'red', autoClose: 4000 })
     } finally {
       setSavingKey(null)
     }

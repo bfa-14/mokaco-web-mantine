@@ -2329,7 +2329,8 @@
         "EarlyDeparture": "Left early {{minutes}}",
         "MissingPunch": "Missing punch",
         "HalfDayAbsence": "Half-day absence",
-        "PunchCheck": "Punches being checked (overtime held {{minutes}})"
+        "PunchCheck": "Punches being checked (overtime held {{minutes}})",
+        "PunchCheckNothingHeld": "Punches being checked"
       },
       "decision": {
         "waiting": "waiting for HR",
@@ -2583,7 +2584,8 @@
         "emptyDay": "{{day}} had no punch and {{next}} reads right only without this one.",
         "repeat": "pressed again {{minutes}} after {{time}}; not counted.",
         "repeatShort": "pressed again a moment later; not counted.",
-        "unknown": "no reason was given."
+        "unknown": "no reason was given.",
+        "removed": "No longer placed by the rule: it counts on {{day}} again"
       },
       "note": {
         "key": "Read as a time out: a check-out key on a terminal whose keys are followed.",
@@ -2602,7 +2604,8 @@
         "skip": "Do not count this punch",
         "takeBack": "Take back",
         "takeBackAuto": "The rule may place it again; choose Keep it on this day to stop it.",
-        "paid": "The day this punch counts on is paid: a punch cannot be taken off a paid day. Raise a payroll adjustment instead."
+        "paid": "The day this punch counts on is paid: a punch cannot be taken off a paid day. Raise a payroll adjustment instead.",
+        "manual": "The day this punch counts on was entered by hand: give it back to the machine first."
       },
       "preview": {
         "loading": "Working out what changes…",
@@ -2680,7 +2683,8 @@
         "deviceNotFound": "This terminal no longer exists.",
         "badKeyUse": "Choose Automatic, Follow the check-out key or Ignore the keys.",
         "noteTooLong": "The note can be at most 300 characters.",
-        "notAvailable": "Placing punches on their day is not available yet: the database update for it has not been applied."
+        "notAvailable": "Placing punches on their day is not available yet: the database update for it has not been applied.",
+        "paidReturn": "{{day}} is paid: a punch cannot be put back on a paid day. Raise a payroll adjustment instead."
       }
     },
     "punchCheck": {
@@ -4023,7 +4027,8 @@
         "punchAutoOff": "Off: nothing is placed or checked automatically. HR can still place punches by hand.",
         "repeatOff": "0: a second press is always counted."
       },
-      "noDate": "No date (off)"
+      "noDate": "No date (off)",
+      "punchAutoFollows": "The days already built follow the new date in the background: Daily attendance shows them in a minute or two."
     },
     "rowTitles": {
       "ExitLeaveBasis": "Exit leave basis",
@@ -4125,10 +4130,18 @@
       }
     },
     "rowHints": {
-      "PunchAutoFrom": "Empty = off: punches are read exactly as before. From this work date on, the system places a punch on the day before by itself only where the case is certain, and raises \"Check the punches\" for the rest. Run the month check on Daily attendance first.",
+      "PunchAutoFrom": "Empty = off: punches are read exactly as before. From this work date on, the system places a punch on the day before by itself only where the case is certain, and raises \"Check the punches\" for the rest. Run the month check on Daily attendance first. A change of the date is applied to the days already built, in the background (from the first of last month at the earliest); a day that is paid or entered by hand keeps its reading.",
       "PunchAutoBefore": "HH:mm, 04:00 by default. A shift starting earlier lowers it (to an hour before that shift).",
       "PunchLongDayHours": "4 by default: on an 8-hour shift, a stretch of more than 12 hours is checked.",
       "PunchRepeatMinutes": "10 by default. 0 turns it off."
+    },
+    "server": {
+      "carryOverExpires": "The carry-over expiry date must be MM-DD, for example 03-31 (empty means carried days never expire).",
+      "offRosterMonth": "The month must be yyyy-MM, for example 2026-12 (empty means such days never block payroll).",
+      "punchAutoFrom": "The date must be yyyy-MM-dd, for example 2026-12-01 (empty means punches are not placed or checked automatically).",
+      "punchAutoBefore": "The time must be HH:mm, for example 04:00.",
+      "punchLongDayHours": "The number of hours must be a whole number from 1 to 12.",
+      "punchRepeatMinutes": "The number of minutes must be a whole number from 0 to 60 (0 counts every press)."
     }
   },
   "booking": {
