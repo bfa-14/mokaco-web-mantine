@@ -11,6 +11,7 @@ import { ReportDayDialog, reportStateText } from './DayReports'
 import { useLanguage } from '../../i18n/useLanguage'
 import { currentLocale } from '../../i18n'
 import { formatDayLabel, formatMinutes, formatTime } from './attendanceFormat'
+import { isOutOnly, myDecisionType, outOnlyWords } from './punchPlacement'
 import { StatusBadge } from './attendanceShared'
 import './attendance.css'
 
@@ -225,7 +226,7 @@ function TodayCard({ data }: { data: MyAttendance }) {
 }
 
 function decisionText(d: MyDayDecision, t: T): string {
-  const what = t(`attendance.my.type.${d.type}`, { minutes: formatMinutes(d.minutes), defaultValue: d.type })
+  const what = t(`attendance.my.type.${myDecisionType(d)}`, { minutes: formatMinutes(d.minutes), defaultValue: d.type })
   const ruling = d.decision ? t(`attendance.my.decision.${d.decision}`) : t('attendance.my.decision.waiting')
   return `${what} — ${ruling}`
 }
@@ -269,7 +270,9 @@ function DayRow({
       </div>
       <div className="my-day-actual">
         {day.status && <StatusBadge status={day.status} />}
-        {(day.firstIn || day.lastOut) && (
+        {/* Script 131: a day whose time in was forgotten keeps its time out - often the next morning's punch. */}
+        {isOutOnly(day) && day.lastOut && <span>{outOnlyWords(day.workDate, day.lastOut, t)}</span>}
+        {day.firstIn && (
           <span>
             {t('attendance.my.times', {
               in: formatTime(day.firstIn),

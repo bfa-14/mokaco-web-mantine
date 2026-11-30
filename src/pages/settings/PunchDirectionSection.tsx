@@ -185,7 +185,9 @@ export function PunchDirectionRows({
         <Trans
           i18nKey="settings.punchDirection.footnote"
           components={{ daily: <Link to="/attendance/daily" /> }}
-        />
+        />{' '}
+        {/* Script 131: a punch on the wrong day is placed one by one, from the day's drawer. */}
+        {t('settings.punchDirection.oneByOne')}
       </p>
     </SettingGroup>
   )

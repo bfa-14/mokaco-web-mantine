@@ -26,3 +26,28 @@ export function boolValue(stored: string, on: boolean): string {
   const words = current === 'true' || current === 'false' || current === 'yes' || current === 'no' || current === 'on' || current === 'off'
   return words ? (on ? 'true' : 'false') : on ? '1' : '0'
 }
+
+/**
+ * THE SERVER'S REFUSAL OF A SETTING'S VALUE, IN THE READER'S LANGUAGE. The API answers a value it cannot read with one
+ * of these sentences (SettingValueRules.Problem): each becomes its key under settings.server; any other sentence is
+ * shown as written, its direction isolated so its full stop stays at its end in Arabic.
+ */
+const SETTING_REFUSALS: Record<string, string> = {
+  'The carry-over expiry date must be MM-DD, for example 03-31 (empty means carried days never expire).': 'carryOverExpires',
+  'The month must be yyyy-MM, for example 2026-12 (empty means such days never block payroll).': 'offRosterMonth',
+  'The date must be yyyy-MM-dd, for example 2026-12-01 (empty means punches are not placed or checked automatically).': 'punchAutoFrom',
+  'The time must be HH:mm, for example 04:00.': 'punchAutoBefore',
+  'The number of hours must be a whole number from 1 to 12.': 'punchLongDayHours',
+  'The number of minutes must be a whole number from 0 to 60 (0 counts every press).': 'punchRepeatMinutes',
+}
+
+export function settingRefusalWords(text: string, t: (key: string) => string): string {
+  const key = SETTING_REFUSALS[text.trim()]
+  return key ? t(`settings.server.${key}`) : `⁨${text}⁩`
+}
+
+/** A PunchAutoFrom value as the server reads it: 'yyyy-MM-dd', or '' (off) for anything else. */
+export function punchAutoFromOf(value: string | null | undefined): string {
+  const text = (value ?? '').trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : ''
+}

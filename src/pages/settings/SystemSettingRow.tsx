@@ -1,9 +1,15 @@
 import { Button, Checkbox, NumberInput, PasswordInput, Select, Switch, TextInput } from '@mantine/core'
-import { MonthPickerInput } from '@mantine/dates'
+import { DatePickerInput, MonthPickerInput } from '@mantine/dates'
 import { useTranslation } from 'react-i18next'
 import { SettingRow } from './SettingsCard'
 import { boolValue, isOn } from './settingValues'
-import { SHOW_PAGE_HELP_KEY, type Setting } from '../../types/settings'
+import {
+  PUNCH_AUTO_FROM_KEY,
+  PUNCH_LONG_DAY_HOURS_KEY,
+  PUNCH_REPEAT_MINUTES_KEY,
+  SHOW_PAGE_HELP_KEY,
+  type Setting,
+} from '../../types/settings'
 import { t as translate } from '../../i18n/t'
 
 /**
@@ -140,6 +146,11 @@ const KNOWN: Record<
   WhatsAppPhoneNumberId: {},
   WhatsAppAccessToken: {},
   WhatsAppTemplateName: {},
+
+  /* SCRIPT 131, punches on the right day. The bounds the API's allow-list applies too: a long-day margin of 0 would check
+     every day, and a repeat window of an hour would drop real punches. */
+  [PUNCH_LONG_DAY_HOURS_KEY]: { min: 1, max: 12, step: 1 },
+  [PUNCH_REPEAT_MINUTES_KEY]: { min: 0, max: 60, step: 1 },
 }
 
 /**
@@ -224,6 +235,11 @@ export function titleOf(setting: Setting): string {
   return translate(`settings.rowTitles.${setting.settingKey}`, { defaultValue: humanise(setting.settingKey) })
 }
 
+/** The explanation under the title: the dictionary's (settings.rowHints.<Key>, in the reader's language), else the database's Description. */
+export function hintOf(setting: Setting): string | null {
+  return translate(`settings.rowHints.${setting.settingKey}`, { defaultValue: setting.description ?? '' }) || null
+}
+
 /**
  * Spells out what the value currently in the box actually MEANS, in real hours and minutes.
  *
@@ -238,6 +254,7 @@ export function describeValue(
   key: string,
   value: string,
 ): string | null {
+  if (key === PUNCH_AUTO_FROM_KEY && value.trim() === '') return translate('settings.rows.explain.punchAutoOff')
   const numeric = Number(value)
   if (value === '' || Number.isNaN(numeric)) return null
 
@@ -249,6 +266,9 @@ export function describeValue(
       `${String(Math.floor(minutesOfDay / 60)).padStart(2, '0')}:${String(minutesOfDay % 60).padStart(2, '0')}`
     return translate('settings.rows.explain.tolerance', { lateIn: clock(7 * 60 + n), earlyOut: clock(15 * 60 - n) })
   }
+
+  // Script 131: the automatic placement of punches is off while its date is empty; a repeat window of 0 counts every press.
+  if (key === PUNCH_REPEAT_MINUTES_KEY && Math.round(numeric) === 0) return translate('settings.rows.explain.repeatOff')
 
   if (key === 'FullDayThreshold') {
     const percent = Math.round(numeric * 100)
@@ -313,6 +333,8 @@ export function SystemSettingRow({
   // DataType 'month': the value is 'yyyy-MM', or empty for "no month". A picker, because a month typed
   // free-hand as 12-2026 or 2026/12 is a rule switched off: the reader cannot parse it and says nothing.
   const isMonth = setting.dataType === 'month'
+  // DataType 'date': 'yyyy-MM-dd', or empty for "no date" (PunchAutoFrom: empty = off). A picker for the same reason.
+  const isDate = setting.dataType === 'date'
   const isSecret = SECRET_KEYS.has(setting.settingKey)
 
   const control = isSecret ? (
@@ -364,6 +386,17 @@ export function SystemSettingRow({
       w={220}
       disabled={saving}
     />
+  ) : isDate ? (
+    <DatePickerInput
+      id={inputId}
+      value={/^\d{4}-\d{2}-\d{2}$/.test(draft.trim()) ? draft.trim() : null}
+      onChange={(value) => onDraftChange(value ? value.slice(0, 10) : '')}
+      valueFormat="DD/MM/YYYY"
+      placeholder={t('settings.rows.noDate')}
+      clearable
+      w={220}
+      disabled={saving}
+    />
   ) : isNumber ? (
     <NumberInput
       id={inputId}
@@ -396,7 +429,7 @@ export function SystemSettingRow({
       label={titleOf(setting)}
       // The Description from the database IS the explanation. A setting nobody has written UI code
       // for is still fully usable, because this line always tells the user what it does.
-      hint={setting.description}
+      hint={hintOf(setting)}
       note={example}
       meta={
         <>

@@ -99,6 +99,16 @@ export const PUNCH_DIRECTION_KEYS: readonly string[] = [
 ]
 
 /**
+ * Script 131, punches on the right day: the automatic placement and its checks. NOT pulled out of the generic list - they
+ * are four rows of Section 'Attendance', rendered by SystemSettingRow like any other (titles in settings.rowTitles,
+ * hints in settings.rowHints). PunchAutoFrom is a date, empty = off; the other three have their bounds there.
+ */
+export const PUNCH_AUTO_FROM_KEY = 'PunchAutoFrom'
+export const PUNCH_AUTO_BEFORE_KEY = 'PunchAutoBefore'
+export const PUNCH_LONG_DAY_HOURS_KEY = 'PunchLongDayHours'
+export const PUNCH_REPEAT_MINUTES_KEY = 'PunchRepeatMinutes'
+
+/**
  * The Google sign-in gate's four rows (Section 'Security'). Pulled out of the generic list and NOT
  * editable there: the API refuses them on PUT /api/settings/{key}, because only the Google sign-in
  * tab's own endpoint (api/access) carries the guard that stops somebody locking everyone out —

@@ -13,10 +13,16 @@ import type { DayReport } from '../../types/attendance'
 import { useLive } from '../../live/useLive'
 import { useLiveEnabled } from '../../live/useLiveSettings'
 import { formatDayLabel, formatMinutes, formatTime, statusText } from './attendanceFormat'
+import { punchServerWords } from './punchPlacement'
+import { punchWords } from './punchWords'
 
-/** The server's own sentence, also for a 403 (the generic "no permission" hides who may report what). */
+/**
+ * The server's own sentence, also for a 403 (the generic "no permission" hides who may report what). Script 131's
+ * "that punch is counted on the next day: make it the time out of this day instead" is said in the reader's language.
+ */
 function refusal(err: unknown): string {
-  return err instanceof ApiError && err.message ? err.message : getErrorMessage(err)
+  const message = err instanceof ApiError && err.message ? err.message : getErrorMessage(err)
+  return punchServerWords(message, punchWords())
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
 import type { ColumnFiltersState, SortingState } from '@tanstack/react-table'
@@ -21,8 +22,12 @@ import {
 import { DEVICE_PULL_DEFAULTS, PERMISSIONS } from '../../types/attendance'
 import type {
   Device,
+  DeviceKeyUse,
+  DevicePunchKeys,
   EmployeeDevice,
 } from '../../types/attendance'
+import { punchKeysLine } from './punchPlacement'
+import { punchRefusal } from './punchWords'
 import type { Branch, Department, EmployeeListItem } from '../../types/hr'
 
 interface DeviceFormState {
@@ -200,6 +205,53 @@ const lastPullText = (_value: string | null, device: Device) => {
   return `${formatDate(device.lastPullUtc)} ${formatTime(device.lastPullUtc)}`
 }
 
+/**
+ * SCRIPT 131: HOW A TERMINAL'S KEYS ARE USED. A check-out key is pressed on purpose; a check-in key is often just what the
+ * terminal shows when nobody presses anything, so only check-out keys are ever followed, and only on a terminal measured
+ * as reliable over the last 60 days ("Automatic") or set to follow them. The measured line says why.
+ */
+function PunchKeysCell({
+  keys,
+  canManage,
+  saving,
+  onChange,
+}: {
+  keys: DevicePunchKeys | undefined
+  canManage: boolean
+  saving: boolean
+  onChange: (keyUse: DeviceKeyUse) => void
+}) {
+  const { t } = useTranslation()
+  const use = keys?.keyUse ?? 'Auto'
+  const choices: DeviceKeyUse[] = ['Auto', 'Trust', 'Ignore']
+  // Under the terminal's name, not a column of its own: a column this wide pushed Edit / Test / Pull now out of view.
+  return (
+    <div className="device-keys" title={t('attendance.devicesKeys.columnTitle')}>
+      <span className="device-keys-label">{t('attendance.devicesKeys.column')}</span>
+      {canManage && keys ? (
+        <Select
+          size="xs"
+          aria-label={t('attendance.devicesKeys.column')}
+          title={t(`attendance.devicesKeys.choice.${use}`)}
+          data={choices.map((value) => ({ value, label: t(`attendance.devicesKeys.choice.${value}`) }))}
+          value={use}
+          allowDeselect={false}
+          disabled={saving}
+          onChange={(value) => value && value !== use && onChange(value as DeviceKeyUse)}
+          // As wide as the name's column allows (at most 180 px): a fixed width set the column's least width and pushed
+          // the actions out of view at 1440 px.
+          w="100%"
+        />
+      ) : (
+        <span>{t(`attendance.devicesKeys.choice.${use}`)}</span>
+      )}
+      <div className="hint" style={{ margin: '2px 0 0', whiteSpace: 'normal' }}>
+        {punchKeysLine(keys, t)}
+      </div>
+    </div>
+  )
+}
+
 function DevicesGrid({
   devices,
   canManage,
@@ -209,8 +261,15 @@ function DevicesGrid({
   onClearLog,
   testingDeviceId,
   pullingDeviceId,
+  punchKeys,
+  savingKeysFor,
+  onKeyUse,
 }: {
   devices: Device[]
+  /** Script 131: each terminal's punch keys; null while not read (an older API: the column says nothing). */
+  punchKeys: Map<number, DevicePunchKeys> | null
+  savingKeysFor: number | null
+  onKeyUse: (device: Device, keyUse: DeviceKeyUse) => void
   canManage: boolean
   onEdit: (device: Device) => void
   onTest: (device: Device) => void
@@ -233,10 +292,22 @@ function DevicesGrid({
           const device = info.row.original
           // An unnamed terminal is normal, not broken — say so quietly rather
           // than leaving a blank cell that reads like a failed load.
-          return device.name ? (
+          const name = device.name ? (
             <span>{device.name}</span>
           ) : (
             <span className="badge badge--muted">Unnamed</span>
+          )
+          if (!punchKeys) return name
+          return (
+            <>
+              {name}
+              <PunchKeysCell
+                keys={punchKeys.get(device.deviceId)}
+                canManage={canManage}
+                saving={savingKeysFor === device.deviceId}
+                onChange={(keyUse) => onKeyUse(device, keyUse)}
+              />
+            </>
           )
         },
       }),
@@ -385,6 +456,9 @@ function DevicesGrid({
       onClearLog,
       testingDeviceId,
       pullingDeviceId,
+      punchKeys,
+      savingKeysFor,
+      onKeyUse,
     ],
   )
 
@@ -674,7 +748,12 @@ export default function DevicesPage() {
   // decide whose punches count, so they are gated together and hidden when absent.
   const canManageDevices = hasPermission(PERMISSIONS.devices)
 
+  const { t } = useTranslation()
   const [devices, setDevices] = useState<Device[]>([])
+  /** Script 131: each terminal's punch keys. Null until read, and when the read fails (an older API). */
+  const [punchKeys, setPunchKeys] = useState<Map<number, DevicePunchKeys> | null>(null)
+  const [savingKeysFor, setSavingKeysFor] = useState<number | null>(null)
+  const [measuring, setMeasuring] = useState(false)
   const [enrollments, setEnrollments] = useState<EmployeeDevice[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
@@ -733,8 +812,16 @@ export default function DevicesPage() {
    * The two sections are independent resources, so each reloads on its own. Refreshing the
    * enrollment list after mapping a PIN should not blank the device grid the user is reading.
    */
+  const loadPunchKeys = useCallback(() => {
+    devicesService
+      .getPunchKeys()
+      .then((list) => setPunchKeys(new Map(list.map((k) => [k.deviceId, k]))))
+      .catch(() => setPunchKeys(null))
+  }, [])
+
   const loadDevices = useCallback(async () => {
     setRefreshingDevices(true)
+    loadPunchKeys()
     try {
       setDevices(await devicesService.getAll())
       setError(null)
@@ -744,7 +831,36 @@ export default function DevicesPage() {
       setRefreshingDevices(false)
       setLoading(false)
     }
-  }, [])
+  }, [loadPunchKeys])
+
+  /** "Automatic" / "Follow the check-out key" / "Ignore the keys" for one terminal; its people's days are read again. */
+  async function setKeyUse(device: Device, keyUse: DeviceKeyUse) {
+    setSavingKeysFor(device.deviceId)
+    try {
+      const saved = await devicesService.setPunchKeys(device.deviceId, keyUse)
+      setPunchKeys((current) => new Map(current ?? []).set(saved.deviceId, saved))
+      notify(t('attendance.devicesKeys.saved'), 'success', 3000)
+    } catch (err) {
+      // The server's sentences of script 131 in the reader's language (Arabic too).
+      notify(punchRefusal(err, t), 'error', 5000)
+    } finally {
+      setSavingKeysFor(null)
+    }
+  }
+
+  /** "Measure now": every terminal's keys over the last 60 days (it also runs every night). */
+  async function measureKeys() {
+    setMeasuring(true)
+    try {
+      const list = await devicesService.measurePunchKeys()
+      setPunchKeys(new Map(list.map((k) => [k.deviceId, k])))
+      notify(t('attendance.devicesKeys.measuredCount', { count: list.length }), 'success', 3000)
+    } catch (err) {
+      notify(punchRefusal(err, t), 'error', 5000)
+    } finally {
+      setMeasuring(false)
+    }
+  }
 
   const loadEnrollments = useCallback(async () => {
     setRefreshingEnrollments(true)
@@ -788,6 +904,7 @@ export default function DevicesPage() {
       ])
 
       if (cancelled) return
+      loadPunchKeys()
 
       if (deviceResult.status === 'fulfilled') setDevices(deviceResult.value)
       if (enrollmentResult.status === 'fulfilled')
@@ -827,7 +944,7 @@ export default function DevicesPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [loadPunchKeys])
 
 
   function openCreateDevice() {
@@ -1171,6 +1288,16 @@ export default function DevicesPage() {
                 >
                   <IconRefresh size={16} />
                 </ActionIcon>
+                {canManageDevices && punchKeys && (
+                  <Button
+                    variant="default"
+                    loading={measuring}
+                    title={t('attendance.devicesKeys.measureTitle')}
+                    onClick={() => void measureKeys()}
+                  >
+                    {t('attendance.devicesKeys.measure')}
+                  </Button>
+                )}
                 {canManageDevices && (
                   <Button
                     leftSection={<IconPlus size={16} />}
@@ -1210,6 +1337,9 @@ export default function DevicesPage() {
                 }}
                 testingDeviceId={testingDeviceId}
                 pullingDeviceId={pullingDeviceId}
+                punchKeys={punchKeys}
+                savingKeysFor={savingKeysFor}
+                onKeyUse={(device, keyUse) => void setKeyUse(device, keyUse)}
               />
             )}
           </div>

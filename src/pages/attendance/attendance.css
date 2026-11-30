@@ -2219,3 +2219,162 @@ a.pipeline-stat:hover {
   color: var(--ink-muted);
   font-size: 12px;
 }
+
+/* ── Script 131: punches on the right day ──
+   The drawer's Punches section, the placement preview and the check card. Logical properties only (inline-start /
+   inline-end), so the Arabic page mirrors them as it does everything else. */
+
+.punch-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.punch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* One punch: its time first, what it is and where it counts beside it, its menu at the trailing end. */
+.punch-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+/* A punch that counts on another day than the drawer's: quieter, so the day's own punches lead. */
+.punch-line--other {
+  background: var(--brand-offwhite);
+  border-style: dashed;
+}
+
+.punch-line-body {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.punch-line-time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.punch-line-meta {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.punch-line-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* A badge carrying a whole sentence (the rule's reason, HR's note) wraps instead of running off the panel. */
+.punch-line-badges .badge {
+  white-space: normal;
+  font-weight: 500;
+  line-height: 1.35;
+  border-radius: 8px;
+}
+
+.punch-line-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #8a5a00;
+}
+
+.badge--check {
+  color: #6b3fa0;
+  background: #ece3f6;
+}
+
+/* The held overtime in the grid: what would be counted, quiet, waiting for a decision. */
+.held-overtime {
+  color: #6b3fa0;
+  white-space: nowrap;
+}
+
+.check-card {
+  margin-bottom: 14px;
+  border-inline-start: 3px solid #6b3fa0;
+}
+
+.check-card-block + .check-card-block {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.check-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* The preview of a placement: one row per day, each changed value as before (struck through) over after. */
+.preview-table td,
+.preview-table th {
+  padding: 4px 8px;
+  vertical-align: top;
+  font-size: 12.5px;
+}
+
+.preview-table th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.preview-before {
+  display: block;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.preview-after {
+  display: block;
+  font-weight: 600;
+}
+
+.preview-day {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* A duration ("17h 30m", "held 9h 42m") and a time stay on one line; the status and the anomalies may wrap. */
+.preview-cell--in,
+.preview-cell--out,
+.preview-cell--worked,
+.preview-cell--overtime {
+  white-space: nowrap;
+}
+
+/* The punch's menu button keeps its size beside a long reason. */
+.punch-line-menu {
+  flex: none;
+}
+
+/* A terminal's punch keys, under its name on the Devices page (script 131). */
+.device-keys {
+  margin-top: 6px;
+  min-width: 120px;
+  max-width: 180px;
+}
+
+.device-keys-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}

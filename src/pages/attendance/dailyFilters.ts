@@ -5,6 +5,8 @@
 import { dayProgress, isOpenAnomaly } from './dayProgress.ts'
 
 export interface FilterableDay {
+  /** Needed by the 'check' filter only (the open punch checks are listed by attendance day). */
+  attendanceId?: number
   workDate: string
   firstInUtc: string | null
   lastOutUtc: string | null
@@ -17,14 +19,20 @@ export interface FilterableDay {
   isManual: boolean
 }
 
-export type QuickFilter = 'late' | 'short' | 'absent' | 'missing' | 'inProgress' | 'overtime' | 'manual' | 'off'
+export type QuickFilter = 'check' | 'late' | 'short' | 'absent' | 'missing' | 'inProgress' | 'overtime' | 'manual' | 'off'
 
-export const QUICK_FILTERS: QuickFilter[] = ['late', 'short', 'absent', 'missing', 'inProgress', 'overtime', 'manual', 'off']
+/** 'check' first: "Check the punches" (script 131) holds overtime and blocks payroll until somebody decides. */
+export const QUICK_FILTERS: QuickFilter[] = ['check', 'late', 'short', 'absent', 'missing', 'inProgress', 'overtime', 'manual', 'off']
 
-/** Does a day answer this question? `today` is the company's day: today's open day is in progress, not missing. */
-export function matchesQuickFilter(day: FilterableDay, filter: QuickFilter, today: string): boolean {
+/**
+ * Does a day answer this question? `today` is the company's day: today's open day is in progress, not missing.
+ * `checks` holds the attendance ids of the days with an open punch check (GET /api/attendance/punch-checks).
+ */
+export function matchesQuickFilter(day: FilterableDay, filter: QuickFilter, today: string, checks?: ReadonlySet<number>): boolean {
   const inProgress = dayProgress(day, today) !== null
   switch (filter) {
+    case 'check':
+      return !!checks && day.attendanceId != null && checks.has(day.attendanceId)
     case 'late':
       return day.lateMinutes > 0
     case 'short':
@@ -45,15 +53,15 @@ export function matchesQuickFilter(day: FilterableDay, filter: QuickFilter, toda
 }
 
 /** The days that answer ANY of the chosen questions; no choice = every day. */
-export function applyQuickFilters<T extends FilterableDay>(days: T[], chosen: QuickFilter[], today: string): T[] {
+export function applyQuickFilters<T extends FilterableDay>(days: T[], chosen: QuickFilter[], today: string, checks?: ReadonlySet<number>): T[] {
   if (chosen.length === 0) return days
-  return days.filter((day) => chosen.some((filter) => matchesQuickFilter(day, filter, today)))
+  return days.filter((day) => chosen.some((filter) => matchesQuickFilter(day, filter, today, checks)))
 }
 
 /** How many days of the loaded period answer each question (the number on each chip). */
-export function quickFilterCounts(days: FilterableDay[], today: string): Record<QuickFilter, number> {
+export function quickFilterCounts(days: FilterableDay[], today: string, checks?: ReadonlySet<number>): Record<QuickFilter, number> {
   const counts = Object.fromEntries(QUICK_FILTERS.map((f) => [f, 0])) as Record<QuickFilter, number>
-  for (const day of days) for (const f of QUICK_FILTERS) if (matchesQuickFilter(day, f, today)) counts[f]++
+  for (const day of days) for (const f of QUICK_FILTERS) if (matchesQuickFilter(day, f, today, checks)) counts[f]++
   return counts
 }
 

@@ -25,13 +25,15 @@ export interface BulkRow {
 export function bulkTargets<T extends BulkRow>(
   shown: readonly T[],
   listVisible: ReadonlySet<number> | null,
-): { rows: T[]; skipped: number } {
+): { rows: T[]; skipped: number; checks: number } {
   const visible = listVisible ? shown.filter((row) => listVisible.has(row.anomalyId)) : [...shown]
   const undecided = visible.filter((row) => row.decision == null)
   return {
-    // A missing punch has no minutes to excuse or deduct: it needs its own corrected time.
-    rows: undecided.filter((row) => row.type !== 'MissingPunch'),
+    // A missing punch has no minutes to excuse or deduct: it needs its own corrected time. A punch check (script 131) is
+    // decided with its own buttons, one by one: excusing it in bulk would count the overtime of days nobody looked at.
+    rows: undecided.filter((row) => row.type !== 'MissingPunch' && row.type !== 'PunchCheck'),
     skipped: undecided.filter((row) => row.type === 'MissingPunch').length,
+    checks: undecided.filter((row) => row.type === 'PunchCheck').length,
   }
 }
 

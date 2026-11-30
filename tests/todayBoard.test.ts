@@ -117,3 +117,58 @@ test("Beirut's wall clock", () => {
   // 06:16 UTC in November is 08:16 in Beirut (UTC+2).
   assert.equal(companyNow(new Date('2026-11-14T06:16:42Z')), '2026-11-14T08:16')
 })
+
+test('a day with a time out and no time in (script 131) is somebody who left, never "not yet"', () => {
+  const board = buildTodayBoard({
+    today: T,
+    now: `${T}T19:00`,
+    roster: [shift(1, 'Ali', '10:00:00', '18:00:00')],
+    records: [record(1, 'Ali', null, '18:34', true), record(2, 'Rana', null, '17:05', true)],
+    leave: [],
+    offRoster: [],
+  })
+  assert.deepEqual(board.groups.left.map((p) => [p.name, p.firstIn, p.lastOut]), [
+    ['Ali', null, `${T}T18:34:00`],
+    ['Rana', null, `${T}T17:05:00`],
+  ])
+  assert.equal(board.groups.notYet.length, 0)
+  assert.equal(board.arrived, 2)
+})
+
+test('a first punch in the small hours that may be last night\'s time out (script 131) is never "in since 00:28"', () => {
+  const board = buildTodayBoard({
+    today: T,
+    now: `${T}T09:00`,
+    roster: [shift(1, 'Ali', '10:00:00', '18:00:00')],
+    records: [
+      record(1, 'Ali', '00:28', null, true),
+      // Unrostered, the same lone punch.
+      record(2, 'Rana', '00:40', null, true),
+      // Then the arrival (the two pair): at work since 08:00, with the warning beside it - never "left, worked 7h 45m".
+      record(3, 'Joe', '00:15', '08:00', false),
+      // Then punches that do not pair with it: they pair without it, the person has left.
+      record(5, 'Maya', '00:10', '15:10', true),
+      // A lone 00:20 without an open check stays "in" as before.
+      record(4, 'Sami', '00:20', null, true),
+    ],
+    leave: [],
+    offRoster: [],
+    dayBeforeChecks: [
+      { attendanceId: 10, punchUtc: `${T}T00:28:00` },
+      { attendanceId: 20, punchUtc: null },
+      { attendanceId: 30, punchUtc: `${T}T00:15:00` },
+      { attendanceId: 50, punchUtc: `${T}T00:10:00` },
+    ],
+  })
+  assert.deepEqual(board.groups.check.map((p) => [p.name, p.yesterdayOut, p.shiftStart]), [
+    ['Ali', `${T}T00:28:00`, '10:00'],
+    ['Rana', `${T}T00:40:00`, null],
+  ])
+  assert.deepEqual(board.groups.left.map((p) => [p.name, p.yesterdayOut]), [['Maya', `${T}T00:10:00`]])
+  assert.deepEqual(board.groups.in.map((p) => [p.name, p.yesterdayOut, p.firstIn, p.lastOut, p.workedMinutes]), [
+    ['Sami', null, `${T}T00:20:00`, null, 0],
+    ['Joe', `${T}T00:15:00`, `${T}T08:00:00`, null, 0],
+  ])
+  // Not counted as arrived; counted on their own.
+  assert.deepEqual([board.arrived, board.check, board.notYet], [3, 2, 0])
+})

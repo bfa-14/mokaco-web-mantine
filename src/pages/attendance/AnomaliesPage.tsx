@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
 import type { ColumnFiltersState, SortingState } from '@tanstack/react-table'
@@ -25,6 +25,7 @@ import {
   type AnomalyDecision,
   type AnomalyType,
   type AttendanceAnomaly,
+  type PunchCheck,
 } from '../../types/attendance'
 import type { Branch } from '../../types/hr'
 import { DateRangeField } from '../../components/DateRangeField'
@@ -36,10 +37,15 @@ import { DayReportsQueue } from './DayReports'
 import { currentPeriod, formatDayLabel, formatMinutes, formatTime, periodLabel, periodRange } from './attendanceFormat'
 import { knownAnomalyNote, lateArrivalAsMissing, lateArrivalLeavesOutMissing, loneSide, loneSwapped, prefillTime } from './missingPunch'
 import { dailyAttendanceLink } from './rosterRebuild'
+import { rosterDayLink } from './rosterLink'
+import { PunchCheckCard } from './PunchCheckCard'
+import { PunchPlacementDialog } from './PunchPlacementDialog'
+import type { PlacementAsk } from './PunchPlacementDialog'
 
 /* ── words ── */
 
-const TYPES: AnomalyType[] = ['LateArrival', 'EarlyDeparture', 'MissingPunch', 'HalfDayAbsence']
+/* PunchCheck (script 131): "Check the punches" - decided with its own buttons, never in bulk. */
+const TYPES: AnomalyType[] = ['LateArrival', 'EarlyDeparture', 'MissingPunch', 'HalfDayAbsence', 'PunchCheck']
 
 /** The three worklists of this page. The two beside the anomalies are not rulings — they are days and punches the
     system could not place: a day worked that the roster does not know, a punch from a PIN that belongs to nobody. */
@@ -80,7 +86,9 @@ function correctedSide(row: AttendanceAnomaly): 'in' | 'out' {
 
 function TypeBadge({ type }: { type: AnomalyType }) {
   const tone =
-    type === 'LateArrival'
+    type === 'PunchCheck'
+      ? 'badge--check'
+      : type === 'LateArrival'
       ? 'badge--late'
       : type === 'EarlyDeparture'
         ? 'badge--early'
@@ -142,6 +150,14 @@ function noteText(note: string): string {
 /** The ruling, and under it who made it and when. Green means DECIDED, not "good for the employee". An undecided row
     shows its note under the badge, on two lines at most (the whole note in its tooltip and in the dialog): it is where the
     roster rebuild says why it left a row undecided. */
+/** A punch check's minutes in words: held while undecided, counted after "It was worked", not counted after "Count the
+    shift only". */
+function checkMinutesKey(decision: AttendanceAnomaly['decision']): string {
+  if (decision === 'Excused') return 'attendance.anomalies.countedMinutes'
+  if (decision === 'Deducted') return 'attendance.anomalies.notCountedMinutes'
+  return 'attendance.anomalies.heldMinutes'
+}
+
 function DecisionCell({ row }: { row: AttendanceAnomaly }) {
   if (!row.decision) {
     const note = row.note ? noteText(row.note) : null
@@ -186,6 +202,7 @@ function AnomaliesGrid({
   allRows,
   canCorrect,
   onDecide,
+  onDecideCheck,
   onVisibleChange,
 }: {
   rows: AttendanceAnomaly[]
@@ -193,6 +210,8 @@ function AnomaliesGrid({
   allRows: AttendanceAnomaly[]
   canCorrect: boolean
   onDecide: (target: DecideTarget) => void
+  /** "Decide…" on a punch check: its own card (script 131). */
+  onDecideCheck: (row: AttendanceAnomaly) => void
   /** The ids left by THIS list's own search and column filters (every page of them), and whether
       either is on. The page's bulk buttons act on exactly these rows - see anomalyBulk.ts. */
   onVisibleChange: (visibleIds: Set<number>, narrowed: boolean) => void
@@ -243,8 +262,14 @@ function AnomaliesGrid({
          prints as a dash. Sorting stays numeric on the raw value. */
       columnHelper.accessor('minutes', {
         header: t('attendance.anomalies.columns.minutes'),
+        // A punch check's minutes are the overtime it holds until somebody decides (script 131); once decided, the same
+        // minutes are counted ("It was worked", stored Excused) or not ("Count the shift only", stored Deducted).
         cell: (info) =>
-          info.row.original.type === 'MissingPunch' ? t('common.dash') : formatMinutes(info.getValue()),
+          info.row.original.type === 'MissingPunch'
+            ? t('common.dash')
+            : info.row.original.type === 'PunchCheck'
+              ? t(checkMinutesKey(info.row.original.decision), { minutes: formatMinutes(info.getValue()) })
+              : formatMinutes(info.getValue()),
         meta: {
           filterText: (v, r) => (r.type === 'MissingPunch' ? '' : formatMinutes(v)),
           noHeaderFilter: true,
@@ -303,6 +328,15 @@ function AnomaliesGrid({
           if (row.decision === 'Corrected') {
             return <span className="hint">{t('attendance.anomalies.actions.final')}</span>
           }
+          // A punch check's only action: its card, with the choices its reasons allow - or, once decided, the decision
+          // (the card has no second decision: a new punch withdraws it and the check is open again).
+          if (row.type === 'PunchCheck') {
+            return (
+              <Button variant="subtle" size="compact-sm" leftSection={<IconCheck size={14} />} onClick={() => onDecideCheck(row)}>
+                {t(row.decision ? 'attendance.anomalies.actions.seeCheck' : 'attendance.anomalies.actions.decideCheck')}
+              </Button>
+            )
+          }
           const missing = row.type === 'MissingPunch'
           return (
             <Group gap={4} wrap="nowrap">
@@ -341,7 +375,7 @@ function AnomaliesGrid({
         },
       }),
     ],
-    [allRows, canCorrect, companyDay, onDecide, t],
+    [allRows, canCorrect, companyDay, onDecide, onDecideCheck, t],
   )
 
   const table = useReactTable({
@@ -523,6 +557,11 @@ export default function AnomaliesPage() {
 
   const [rows, setRows] = useState<AttendanceAnomaly[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
+  /** The punch checks' details of the same period, by anomaly id (their card's words). Failing costs the card, not the list. */
+  const [checks, setChecks] = useState<Map<number, PunchCheck>>(() => new Map())
+  const [checkRow, setCheckRow] = useState<AttendanceAnomaly | null>(null)
+  const [placement, setPlacement] = useState<PlacementAsk | null>(null)
+  const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -531,6 +570,10 @@ export default function AnomaliesPage() {
   const onlyUndecided = decisionFilter === 'undecided'
 
   const load = useCallback(async () => {
+    attendanceService
+      .getPunchChecks(from, to, branchId)
+      .then((list) => setChecks(new Map(list.map((c) => [c.anomalyId, c]))))
+      .catch(() => setChecks(new Map()))
     try {
       setRows(await attendanceService.getAnomalies(from, to, onlyUndecided, branchId))
       setError(null)
@@ -547,6 +590,15 @@ export default function AnomaliesPage() {
       // Changing the filters must show the spinner, not leave the PREVIOUS filters' rows on
       // screen: stale rows read as "these are still undecided" and invite a second ruling.
       setLoading(true)
+      // The punch checks' details beside the list (script 131): their card's words. A failure costs the card only.
+      attendanceService
+        .getPunchChecks(from, to, branchId)
+        .then((list) => {
+          if (!cancelled) setChecks(new Map(list.map((c) => [c.anomalyId, c])))
+        })
+        .catch(() => {
+          if (!cancelled) setChecks(new Map())
+        })
       try {
         const data = await attendanceService.getAnomalies(from, to, onlyUndecided, branchId)
         if (!cancelled) {
@@ -601,7 +653,7 @@ export default function AnomaliesPage() {
     [],
   )
   const listNarrowed = listVisible?.narrowed ?? false
-  const { rows: bulkRows, skipped: bulkSkipped } = useMemo(
+  const { rows: bulkRows, skipped: bulkSkipped, checks: bulkChecks } = useMemo(
     () => bulkTargets(shown, listVisible?.ids ?? null),
     [shown, listVisible],
   )
@@ -771,10 +823,11 @@ export default function AnomaliesPage() {
         }
       }
       notifications.show({
-        message: t('attendance.anomalies.bulk.done', {
-          decided,
-          skipped: skipped > 0 ? t('attendance.anomalies.bulk.doneSkipped', { count: skipped }) : '',
-        }),
+        message:
+          t('attendance.anomalies.bulk.done', {
+            decided,
+            skipped: skipped > 0 ? t('attendance.anomalies.bulk.doneSkipped', { count: skipped }) : '',
+          }) + (bulkChecks > 0 ? t('attendance.anomalies.bulk.doneChecks', { count: bulkChecks }) : ''),
         color: 'green',
         autoClose: 5000,
       })
@@ -975,7 +1028,53 @@ export default function AnomaliesPage() {
           allRows={rows}
           canCorrect={canCorrect}
           onDecide={openDecide}
+          onDecideCheck={setCheckRow}
           onVisibleChange={onListVisible}
+        />
+      )}
+
+      {/* "CHECK THE PUNCHES" (script 131): its card, with the choices its reasons allow. A placement opens its preview;
+          "Enter the real times" and "Open the roster" go to the day on Daily attendance and on the roster. */}
+      {checkRow && (
+        <Modal
+          opened
+          onClose={() => setCheckRow(null)}
+          title={t('attendance.anomalies.checkDialogTitle', { name: checkRow.fullName, date: formatDayLabel(checkRow.workDate) })}
+          size={620}
+          centered
+        >
+          {checks.get(checkRow.anomalyId) ? (
+            <PunchCheckCard
+              check={checks.get(checkRow.anomalyId) as PunchCheck}
+              canCorrect={canCorrect}
+              onDecided={async () => {
+                setCheckRow(null)
+                await load()
+              }}
+              onPlace={(ask) => {
+                setCheckRow(null)
+                setPlacement(ask)
+              }}
+              onEnterTimes={() => navigate(dailyAttendanceLink(checkRow.workDate, checkRow.employeeId))}
+              onOpenRoster={() =>
+                navigate(rosterDayLink({ employeeId: checkRow.employeeId, workDate: checkRow.workDate, branchId: checkRow.branchId }))
+              }
+            />
+          ) : (
+            <p className="hint">
+              {t('attendance.punchCheck.notFound')}{' '}
+              <Link to={dailyAttendanceLink(checkRow.workDate, checkRow.employeeId)}>{t('attendance.anomalies.dialog.openDaily')}</Link>
+            </p>
+          )}
+        </Modal>
+      )}
+      {placement && (
+        <PunchPlacementDialog
+          key={JSON.stringify(placement)}
+          ask={placement}
+          onClose={() => setPlacement(null)}
+          onDone={load}
+          onAsk={setPlacement}
         />
       )}
 
@@ -1157,6 +1256,7 @@ export default function AnomaliesPage() {
               <p className="hint" style={{ marginTop: 6, marginBottom: 0 }}>
                 {t(bulkMode === 'Excuse' ? 'attendance.anomalies.bulk.excuseEffect' : 'attendance.anomalies.bulk.deductEffect')}
                 {bulkSkipped > 0 && <> {t('attendance.anomalies.bulk.skipped', { count: bulkSkipped })}</>}
+                {bulkChecks > 0 && <>{t('attendance.anomalies.bulk.doneChecks', { count: bulkChecks })}</>}
               </p>
               {/* Said in the dialog, because the search box is out of sight behind it. */}
               {listNarrowed && (
