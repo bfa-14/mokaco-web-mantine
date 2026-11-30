@@ -182,7 +182,9 @@ export function describeAnomaly(
     return t('attendance.anomalyText.neverOut', { time: formatTime(firstInUtc) })
   }
   if (!firstInUtc && lastOutUtc) {
-    return t('attendance.anomalyText.neverIn', { time: formatTime(lastOutUtc) })
+    // Script 131: a day's time out may be the next morning's punch (an evening whose time in was forgotten).
+    const nextDay = !!record.workDate && lastOutUtc.slice(0, 10) > record.workDate.slice(0, 10)
+    return t(nextDay ? 'attendance.anomalyText.neverInNextDay' : 'attendance.anomalyText.neverIn', { time: formatTime(lastOutUtc) })
   }
   if (!firstInUtc && !lastOutUtc) {
     return t('attendance.anomalyText.none')

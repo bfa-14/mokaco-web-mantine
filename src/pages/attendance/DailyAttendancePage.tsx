@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
@@ -19,6 +19,7 @@ import { useLive } from '../../live/useLive'
 import { useLiveEnabled } from '../../live/useLiveSettings'
 import { ManualEntryForm } from './ManualEntryForm'
 import { getErrorMessage } from '../../api/errorMessage'
+import { ApiError } from '../../api/client'
 import type { NumberInputValue } from '../../components/numeric'
 import { parseBoundedDecimal } from '../../components/decimalInputs'
 import {
@@ -32,6 +33,7 @@ import type {
   AttendanceDetail,
   AttendanceInterval,
   AttendanceRecord,
+  PunchCheck,
   ShiftAssignment,
   UnrosteredDay,
 } from '../../types/attendance'
@@ -48,6 +50,15 @@ import { applyQuickFilters, dailyReads, hhmmOf, periodShortcut, QUICK_FILTERS, q
 import type { QuickFilter } from './dailyFilters'
 import { DayPairsPanel } from './DayPairsPanel'
 import type { PairsState } from './DayPairsPanel'
+import { DayPunchesPanel, GiveBackBanner } from './DayPunchesPanel'
+import type { DayPunchesState } from './DayPunchesPanel'
+import { PunchCheckCard } from './PunchCheckCard'
+import { PunchPlacementDialog } from './PunchPlacementDialog'
+import type { PlacementAsk } from './PunchPlacementDialog'
+import { PunchDryRunDialog } from './PunchDryRunDialog'
+import { openChecksByDay, punchTimeWords } from './punchPlacement'
+import { punchRefusal, punchWords } from './punchWords'
+import { rosterDayLink } from './rosterLink'
 import {
   currentPeriod,
   describeAnomaly,
@@ -674,7 +685,8 @@ function CorrectionForm({
       })
       await onDone()
     } catch (err) {
-      notifications.show({ message: getErrorMessage(err), color: 'red', autoClose: 4000 })
+      // Script 131's "that punch is counted on the next day: make it the time out of this day instead" is translated.
+      notifications.show({ message: punchRefusal(err), color: 'red', autoClose: 8000 })
     } finally {
       setSaving(false)
     }
@@ -835,12 +847,48 @@ function DayDetailPopup({
   const edge = isRtl ? 'left' : 'right'
 
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const [detail, setDetail] = useState<AttendanceDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [action, setAction] = useState<ActionKind | null>(null)
   /** Today's open day is a shift in progress, not a fault (dayProgress.ts). */
   const progress = detail ? dayProgress(detail, companyToday()) : null
+
+  /* Script 131: the day's punches (with the neighbouring days'), its punch check, and the placement being previewed. */
+  const [punches, setPunches] = useState<DayPunchesState>({ status: 'loading' })
+  const [placement, setPlacement] = useState<PlacementAsk | null>(null)
+  const punchesRef = useRef<HTMLDivElement>(null)
+  const loadPunches = useCallback(async (employeeId: number, workDate: string) => {
+    try {
+      setPunches({ status: 'ready', data: await attendanceService.getDayPunches(employeeId, workDate) })
+    } catch (err) {
+      // punchRefusal: the API's "not available yet" (a database without script 131) and its other sentences translated.
+      setPunches({ status: 'error', message: punchRefusal(err, t) })
+    }
+  }, [t])
+  const punchEmployee = detail?.employeeId
+  const punchWorkDate = detail?.workDate
+  useEffect(() => {
+    if (punchEmployee == null || !punchWorkDate) return
+    let cancelled = false
+    attendanceService
+      .getDayPunches(punchEmployee, punchWorkDate)
+      .then((data) => {
+        if (!cancelled) setPunches({ status: 'ready', data })
+      })
+      .catch((err) => {
+        if (!cancelled) setPunches({ status: 'error', message: punchRefusal(err, t) })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [punchEmployee, punchWorkDate, t])
+  const dayPunches = punches.status === 'ready' ? punches.data : null
+  const check = dayPunches?.check ?? null
+  /** An undecided check: the day's punches may belong to another day, so its card leads and "Enter the time" waits. */
+  const openCheck = check && check.decision == null ? check : null
+  const thisDay = detail && dayPunches ? (dayPunches.days.find((d) => d.workDate.slice(0, 10) === detail.workDate.slice(0, 10)) ?? null) : null
 
   const loadDetail = useCallback(async () => {
     try {
@@ -878,6 +926,28 @@ function DayDetailPopup({
   async function afterAction() {
     setAction(null)
     await loadDetail()
+    if (detail) void loadPunches(detail.employeeId, detail.workDate)
+    await onChanged()
+  }
+
+  /**
+   * After a placement, a take-back, a give-back or a check decided. The day may be gone: a record left with no punch
+   * is removed by the server (its punch now counts on another day) - the drawer then closes on the grid.
+   */
+  async function afterPlacement() {
+    try {
+      const fresh = await attendanceService.getById(attendanceId)
+      setDetail(fresh)
+      setError(null)
+      void loadPunches(fresh.employeeId, fresh.workDate)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        await onChanged()
+        onHiding()
+        return
+      }
+      setError(getErrorMessage(err))
+    }
     await onChanged()
   }
 
@@ -945,6 +1015,36 @@ function DayDetailPopup({
           </div>
         ) : detail ? (
           <div>
+            {/* A day entered by hand does not read its punches: said first, with the way back (script 131). */}
+            {detail.isManual && (
+              <GiveBackBanner
+                day={thisDay}
+                canCorrect={canCorrect}
+                onGiveBack={() =>
+                  setPlacement({
+                    kind: 'giveBack',
+                    attendanceId: detail.attendanceId,
+                    fullName: detail.fullName,
+                    workDate: detail.workDate,
+                    label: t('attendance.punches.dialog.giveBackTitle', { day: punchWords(t).day(detail.workDate) }),
+                  })
+                }
+              />
+            )}
+
+            {/* "Check the punches": while it is open the day's overtime is held, and it is decided here first. */}
+            {check && (
+              <PunchCheckCard
+                check={check}
+                canCorrect={canCorrect}
+                onDecided={afterPlacement}
+                onPlace={setPlacement}
+                onEnterTimes={() => setAction('manual')}
+                onOpenRoster={() => navigate(rosterDayLink({ employeeId: detail.employeeId, workDate: detail.workDate, branchId: detail.branchId }))}
+                onChangeRead={() => punchesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              />
+            )}
+
             {/* An anomaly found while BROWSING needs the same one-click way out as the Anomalies
                 page itself. Burying "Request correction" as the fourth of four equal buttons makes
                 the user hunt for the fix to a problem the drawer has just told them about — and
@@ -1008,7 +1108,8 @@ function DayDetailPopup({
                           {t('attendance.missingPunch.restDay')}
                         </Button>
                       ) : (
-                        missingSide(detail) && (
+                        missingSide(detail) &&
+                        !openCheck && (
                           <Button
                             leftSection={<IconClock size={16} />}
                             title={t('attendance.missingPunch.enterTitle')}
@@ -1045,6 +1146,15 @@ function DayDetailPopup({
             <DayTimeline detail={detail} />
 
             <DayNumbers detail={detail} />
+
+            <DayPunchesPanel
+              ref={punchesRef}
+              state={punches}
+              workDate={detail.workDate}
+              canCorrect={canCorrect}
+              onPlace={setPlacement}
+              onRetry={() => void loadPunches(detail.employeeId, detail.workDate)}
+            />
 
             {canCorrect && (
               <div className="day-actions">
@@ -1157,6 +1267,16 @@ function DayDetailPopup({
                 )}
               </Modal>
             )}
+
+            {placement && (
+              <PunchPlacementDialog
+                key={JSON.stringify(placement)}
+                ask={placement}
+                onClose={() => setPlacement(null)}
+                onDone={afterPlacement}
+                onAsk={setPlacement}
+              />
+            )}
           </div>
         ) : null}
       </div>
@@ -1179,6 +1299,7 @@ function DayCard({
   shiftLabel,
   today,
   canCorrect,
+  check,
   onView,
   onMissing,
   onFix,
@@ -1190,6 +1311,8 @@ function DayCard({
   shiftLabel: string | null
   today: string
   canCorrect: boolean
+  /** The day's open punch check (script 131): its card is in the day, which "View" opens. */
+  check: PunchCheck | null
   onView: () => void
   onMissing: () => void
   onFix: () => void
@@ -1201,7 +1324,8 @@ function DayCard({
 }) {
   const progress = dayProgress(record, today)
   const strayRest = !progress && restDayLonePunch(record)
-  const missing = progress || strayRest ? null : missingSide(record)
+  // While a punch check is open, the missing time is not typed in: the punch may be the day before's (its card decides).
+  const missing = progress || strayRest || check ? null : missingSide(record)
   return (
     <div className="day-card">
       <div className="day-card-head">
@@ -1234,6 +1358,12 @@ function DayCard({
         {record.overtimeMinutes > 0 && (
           <span className="badge badge--muted">{translate('attendance.daily.card.overtime', { minutes: formatMinutes(record.overtimeMinutes) })}</span>
         )}
+        {check && (
+          <span className="badge badge--check" title={translate('attendance.punchCheck.badgeTitle')}>
+            {translate('attendance.punchCheck.badge')}
+            {check.heldMinutes > 0 ? ` · ${translate('attendance.punches.held', { minutes: formatMinutes(check.heldMinutes) })}` : ''}
+          </span>
+        )}
         {record.exitActualMinutes > 0 && (
           <span className="badge badge--muted">
             {translate('attendance.daily.card.exit', {
@@ -1258,6 +1388,11 @@ function DayCard({
         <Button variant="default" leftSection={<IconSearch size={14} />} onClick={onView}>
           {translate('attendance.dailyPage.view')}
         </Button>
+        {canCorrect && check && (
+          <Button leftSection={<IconAlertTriangle size={14} />} onClick={onView}>
+            {translate('attendance.punchCheck.title')}
+          </Button>
+        )}
         {canCorrect && missing && (
           <Button leftSection={<IconClock size={14} />} onClick={onMissing}>
             {translate(missing === 'in' ? 'attendance.missingPunch.enterIn' : 'attendance.missingPunch.enterOut')}
@@ -1273,7 +1408,7 @@ function DayCard({
             {translate('attendance.dayReport.reportToHr')}
           </Button>
         )}
-        {canCorrect && !missing && !strayRest && (
+        {canCorrect && !missing && !strayRest && !check && (
           <Button variant="default" leftSection={<IconPencil size={14} />} onClick={record.hasAnomaly ? onFix : onEdit}>
             {translate(record.hasAnomaly ? 'attendance.dailyPage.fix' : 'attendance.dailyPage.edit')}
           </Button>
@@ -1446,6 +1581,17 @@ export default function DailyAttendancePage() {
   const [unrostered, setUnrostered] = useState<UnrosteredDay[] | null>(null)
   const [unrosteredError, setUnrosteredError] = useState<string | null>(null)
 
+  /**
+   * "CHECK THE PUNCHES" (script 131): the days whose punches need a person, read beside the days. Their overtime is held
+   * (the row says "held"), they have a quick filter, and a row's "Enter the time" opens the day's check card instead. A
+   * failure of this read (an older API) costs the chip and the badges, never the grid.
+   */
+  const [checks, setChecks] = useState<PunchCheck[]>([])
+  const openChecks = useMemo(() => openChecksByDay(checks), [checks])
+  const checkIds = useMemo(() => new Set(openChecks.keys()), [openChecks])
+  /** The month check before the automatic placement is switched on (ATTENDANCE_MANAGE). */
+  const [dryRunOpen, setDryRunOpen] = useState(false)
+
   /** The company's day (Beirut): today's unpaired day is a shift in progress, not a fault. */
   const companyDay = companyToday()
   /** How many days in the current range the machine could not read confidently. These block payroll.
@@ -1574,6 +1720,10 @@ export default function DailyAttendancePage() {
   const load = useCallback(async () => {
     const reads = dailyReads(from, to, employeeId, branchId)
     loadShifts(from, to, employeeId, branchId)
+    attendanceService
+      .getPunchChecks(from, to, branchId)
+      .then(setChecks)
+      .catch(() => setChecks([]))
     const offRoster = attendanceService
       .getUnrosteredDays(from, to, reads.offRoster)
       .then((list) => {
@@ -1599,6 +1749,12 @@ export default function DailyAttendancePage() {
       // The person a link named (?employeeId=) is read with the rest: the picker shows them, so the rows are theirs.
       const reads = dailyReads(from, to, employeeId, null)
       loadShifts(from, to, employeeId, null)
+      attendanceService
+        .getPunchChecks(from, to, null)
+        .then((list) => {
+          if (!cancelled) setChecks(list)
+        })
+        .catch(() => undefined)
       // Beside the days, not inside their try: the page opens even if this read fails.
       attendanceService
         .getUnrosteredDays(from, to, reads.offRoster)
@@ -1686,7 +1842,8 @@ export default function DailyAttendancePage() {
       })
       await load()
     } catch (err) {
-      notifications.show({ message: getErrorMessage(err), color: 'red', autoClose: 4000 })
+      // With script 131 the re-process takes the processor's lock: its "Attendance is being processed" in the reader's language.
+      notifications.show({ message: punchRefusal(err, t), color: 'red', autoClose: 4000 })
     } finally {
       setRunning(false)
     }
@@ -1790,6 +1947,8 @@ export default function DailyAttendancePage() {
         cell: (info) => {
           const record = info.row.original
           const progress = dayProgress(record, companyDay)
+          // An Out with no In (script 131) is often the next morning's punch: said so, there being no In to read it by.
+          if (!progress && !record.firstInUtc && record.lastOutUtc) return punchTimeWords(record.lastOutUtc, record.workDate, punchWords(t))
           if (!progress) return formatTime(record.lastOutUtc)
           return progress.kind === 'onShift' ? (
             <span className="day-progress" title={progressText(progress)}>
@@ -1901,7 +2060,17 @@ export default function DailyAttendancePage() {
         ),
         size: 95,
         enableGlobalFilter: false,
-        cell: (info) => formatMinutes(info.row.original.overtimeMinutes),
+        // While a punch check is open the overtime is held at 0: the cell says what is waiting (script 131).
+        cell: (info) => {
+          const held = openChecks.get(info.row.original.attendanceId)?.heldMinutes ?? 0
+          return held > 0 ? (
+            <span className="held-overtime" title={t('attendance.punchCheck.badgeTitle')}>
+              {t('attendance.punches.held', { minutes: formatMinutes(held) })}
+            </span>
+          ) : (
+            formatMinutes(info.row.original.overtimeMinutes)
+          )
+        },
         meta: { filterText: formatMinutes },
       }),
 
@@ -1923,7 +2092,16 @@ export default function DailyAttendancePage() {
         header: () => t('attendance.dailyPage.col.status'),
         size: 130,
         // A day in progress says so in the Last out column (always on screen); the badge stays as it is.
-        cell: (info) => <StatusBadge status={info.row.original.status} />,
+        cell: (info) => (
+          <>
+            <StatusBadge status={info.row.original.status} />
+            {openChecks.has(info.row.original.attendanceId) && (
+              <span className="badge badge--check" style={{ marginInlineStart: 4 }} title={t('attendance.punchCheck.badgeTitle')}>
+                {t('attendance.punchCheck.badge')}
+              </span>
+            )}
+          </>
+        ),
         meta: { filterText: statusText, filterOptions: STATUS_OPTIONS.map(statusText) },
       }),
 
@@ -1988,7 +2166,10 @@ export default function DailyAttendancePage() {
           // A plain missing In or Out of a finished day: filled in one step, on the row itself. A rest day holding one
           // punch has nothing to fill in: it is entered as a rest day.
           const strayRest = !inProgress && restDayLonePunch(row)
-          const missing = !inProgress && !strayRest ? missingSide(row) : null
+          // An open punch check comes first: the day's punch may be the day before's time out, so a time typed now could
+          // be wrong. The row's button opens the day, whose check card decides (script 131).
+          const openCheck = openChecks.get(row.attendanceId) ?? null
+          const missing = !inProgress && !strayRest && !openCheck ? missingSide(row) : null
 
           return (
             <div className="grid-actions">
@@ -2011,6 +2192,17 @@ export default function DailyAttendancePage() {
                   onClick={() => setReportRow(row)}
                 >
                   {t('attendance.dayReport.report')}
+                </Button>
+              )}
+              {canCorrect && openCheck && (
+                <Button
+                  variant="subtle"
+                  size="compact-sm"
+                  leftSection={<IconAlertTriangle size={14} />}
+                  title={t('attendance.punchCheck.badgeTitle')}
+                  onClick={() => setOpenDayId(row.attendanceId)}
+                >
+                  {t('attendance.punchCheck.title')}
                 </Button>
               )}
               {canCorrect && missing && (
@@ -2038,7 +2230,7 @@ export default function DailyAttendancePage() {
                   {t('attendance.missingPunch.restDay')}
                 </Button>
               )}
-              {canCorrect && !missing && !strayRest && (
+              {canCorrect && !missing && !strayRest && !openCheck && (
                 <Button
                   variant="subtle"
                   size="compact-sm"
@@ -2064,11 +2256,11 @@ export default function DailyAttendancePage() {
         },
       }),
     ],
-    [canCorrect, companyDay, expandedIds, pairsById, shiftByDay, t],
+    [canCorrect, companyDay, expandedIds, openChecks, pairsById, shiftByDay, t],
   )
 
-  const quickCounts = useMemo(() => quickFilterCounts(rows, companyDay), [rows, companyDay])
-  const shownRows = useMemo(() => applyQuickFilters(rows, quick, companyDay), [rows, quick, companyDay])
+  const quickCounts = useMemo(() => quickFilterCounts(rows, companyDay, checkIds), [rows, companyDay, checkIds])
+  const shownRows = useMemo(() => applyQuickFilters(rows, quick, companyDay, checkIds), [rows, quick, companyDay, checkIds])
 
   function toggleQuick(filter: QuickFilter) {
     setQuick((current) => (current.includes(filter) ? current.filter((f) => f !== filter) : [...current, filter]))
@@ -2247,6 +2439,11 @@ export default function DailyAttendancePage() {
               onClick={askMarkAbsentees}
             >
               {t('attendance.daily.absentees', { date: dayLabel })}
+            </Button>
+
+            {/* Script 131: what the automatic placement of punches would do over a month, read before it is switched on. */}
+            <Button variant="subtle" title={t('attendance.punchDryRun.openTitle')} onClick={() => setDryRunOpen(true)}>
+              {t('attendance.punchDryRun.open')}
             </Button>
           </div>
           <p className="hint">
@@ -2504,6 +2701,7 @@ export default function DailyAttendancePage() {
                     shiftLabel={shiftLabelOf(shiftByDay.get(dayKey(record.employeeId, record.workDate)))}
                     today={companyDay}
                     canCorrect={canCorrect}
+                    check={openChecks.get(record.attendanceId) ?? null}
                     onView={() => setOpenDayId(record.attendanceId)}
                     onMissing={() => setMissingRow(record)}
                     onFix={() => setCorrectionRow(record)}
@@ -2680,6 +2878,10 @@ export default function DailyAttendancePage() {
             </Button>
           </div>
         </Modal>
+      )}
+
+      {dryRunOpen && (
+        <PunchDryRunDialog branches={branches} initialMonth={from.slice(0, 7)} initialBranchId={branchId} onClose={() => setDryRunOpen(false)} />
       )}
 
       {openDayId !== null && (

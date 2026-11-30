@@ -824,6 +824,7 @@
       "noInNextDay": "One punch, at {{time}} the next morning: the time in is missing.",
       "noInLate": "One punch, at {{time}}, near the end of the shift: the time in is missing.",
       "neverIn": "Punched out at {{time}}, but never punched in.",
+      "neverInNextDay": "Punched out at {{time}} the next morning, but never punched in.",
       "none": "No punches at all on a day that was rostered.",
       "unpaired": "Punches at {{in}} and {{out}} could not be paired into a worked interval.",
       "leftOver": "The ins and outs do not match up — {{count}} complete interval(s) were found, but some punches were left over.",
@@ -838,7 +839,8 @@
         "LateArrival": "Late arrival",
         "EarlyDeparture": "Early departure",
         "MissingPunch": "Missing punch",
-        "HalfDayAbsence": "Half-day absence"
+        "HalfDayAbsence": "Half-day absence",
+        "PunchCheck": "Check the punches"
       },
       "decision": {
         "Undecided": "Undecided",
@@ -894,7 +896,9 @@
         "correctTime": "Correct time",
         "final": "Final — the punch was corrected",
         "missingOnlyCorrect": "A missing punch can only be corrected",
-        "needsPermission": "Needs the ‘correct attendance’ permission"
+        "needsPermission": "Needs the ‘correct attendance’ permission",
+        "decideCheck": "Decide…",
+        "seeCheck": "See the decision…"
       },
       "toolbar": {
         "decideAllExcuse": "Decide all → Excuse",
@@ -918,7 +922,9 @@
         "confirmDeduct": "Deduct {{count}}",
         "done": "{{decided}} decided{{skipped}}.",
         "doneSkipped": ", {{count}} missing punch(es) skipped",
-        "partial": "{{decided}} decided, {{failed}} failed: {{error}}"
+        "partial": "{{decided}} decided, {{failed}} failed: {{error}}",
+        "doneChecks_one": " {{count}} punch check is decided on its own.",
+        "doneChecks_other": " {{count}} punch checks are decided one by one."
       },
       "dialog": {
         "titleExcuse": "Excuse — {{name}}, {{date}}",
@@ -966,7 +972,11 @@
         "anomalies": "Anomalies",
         "unrostered": "Not on roster",
         "devices": "Unknown device punches"
-      }
+      },
+      "heldMinutes": "overtime held {{minutes}}",
+      "countedMinutes": "overtime counted {{minutes}}",
+      "notCountedMinutes": "overtime not counted {{minutes}}",
+      "checkDialogTitle": "Check the punches — {{name}}, {{date}}"
     },
     "home": {
       "title": "Attendance",
@@ -1079,7 +1089,9 @@
         "manual": "Manual",
         "manualTitle": "Entered or overridden by HR.",
         "off": "Rest / leave / holiday",
-        "offTitle": "Days with no work expected."
+        "offTitle": "Days with no work expected.",
+        "check": "Check the punches",
+        "checkTitle": "Days whose punches need a person: too long for one shift, worked outside their shift, or whose first punch may be the day before's time out. Their overtime is held until decided, and they block payroll."
       },
       "card": {
         "times": "In {{in}} · Out {{out}} · Worked {{worked}}",
@@ -1800,7 +1812,7 @@
       "worked": {
         "title": "Worked Time",
         "subtitle": "Days and hours worked from the punches, and progress against the standard month — with or without a roster.",
-        "help": "One row per employee for the period you choose (up to 93 days). Worked time comes from the punches, processed every hour: ins and outs paired, double presses removed, HR's corrections included — the same days as Daily attendance and payroll. Every punched day counts, whether or not a roster exists for it. Expected time is the working days of a month (Settings) × the hours of each person's own shift, spread over the days of the month; public holidays and approved leave expect nothing. Click a row to see the employee's days.",
+        "help": "One row per employee for the period you choose (up to 93 days). Worked time comes from the punches, processed every hour: ins and outs paired, double presses removed, HR's corrections included — the same days as Daily attendance and payroll. Every punched day counts, whether or not a roster exists for it. Expected time is the working days of a month (Settings) × the hours of each person's own shift, spread over the days of the month; public holidays and approved leave expect nothing. A day with a time out and no time in (the time in was forgotten) counts no time here until the time in is entered; Monthly attendance counts the shift for it while the missing punch waits, so the two totals can differ until then. Click a row to see the employee's days.",
         "thisMonth": "This month",
         "lastMonth": "Last month",
         "exportCsv": "Export CSV",
@@ -1871,17 +1883,20 @@
         "arrived": "Arrived",
         "notYet": "Not in yet",
         "off": "Off or on leave",
-        "offRoster": "Not on roster"
+        "offRoster": "Not on roster",
+        "check": "Check the first punch"
       },
       "group": {
         "notYet": "Not in yet",
         "in": "At work",
         "left": "Left",
         "offRoster": "Punched, not on today's roster",
+        "check": "First punch may be last night's time out",
         "leave": "On leave",
         "rest": "Rest day"
       },
       "offRosterHint": "These punches count for nothing until somebody decides the day (the list above).",
+      "checkHint": "Their only punch today is in the small hours: it may be the time out of last night, not an arrival. Open the day to place it.",
       "shift": "{{name}} {{start}}–{{end}}",
       "state": {
         "in": "In since {{time}}",
@@ -1894,7 +1909,9 @@
         "halfLeave": "Half day of leave",
         "rest": "Rest day",
         "offRosterSince": "In since {{time}}",
-        "offRosterRange": "{{from}}–{{to}}"
+        "offRosterRange": "{{from}}–{{to}}",
+        "leftNoIn": "Out at {{time}}, time in missing",
+        "yesterdayOut": "{{time}} may be last night's time out"
       },
       "late": "Late {{minutes}}",
       "onRestDay": "On a rest day",
@@ -2311,7 +2328,8 @@
         "LateArrival": "Late {{minutes}}",
         "EarlyDeparture": "Left early {{minutes}}",
         "MissingPunch": "Missing punch",
-        "HalfDayAbsence": "Half-day absence"
+        "HalfDayAbsence": "Half-day absence",
+        "PunchCheck": "Punches being checked (overtime held {{minutes}})"
       },
       "decision": {
         "waiting": "waiting for HR",
@@ -2522,6 +2540,244 @@
         "daysNotRederived_other": "{{count}} days from {{from}} to {{to}} could not be worked out again with the new hours and keep their old figures. Re-derive the month on the Roster page.",
         "noteBack": "back to the hours before the change of {{day}}"
       }
+    },
+    "punches": {
+      "title": "Punches",
+      "help": "Every punch from the day before to noon of the next day, and the day each one counts on. A punch can be made the time out of the day before, kept on its own day, read as a time in or a time out, or not counted. The machine's punches themselves are never changed.",
+      "loadError": "The punches could not be read: {{error}}",
+      "empty": "No punches from the day before to noon of the next day.",
+      "autoOff": "Punches are not placed automatically yet: only by hand, here.",
+      "autoFrom": "Punches are placed and checked automatically from {{date}}.",
+      "time": {
+        "nextDay": "{{time}} the next day",
+        "dayBefore": "{{time}} the day before"
+      },
+      "key": {
+        "0": "Check-in key",
+        "1": "Check-out key",
+        "2": "Break-out key",
+        "3": "Break-in key",
+        "4": "Overtime-in key",
+        "5": "Overtime-out key",
+        "other": "Key {{key}}"
+      },
+      "countsOn": "Counts on {{day}}",
+      "readAs": {
+        "in": "Read as: time in",
+        "out": "Read as: time out",
+        "notCounted": "Not counted",
+        "repeat": "Not counted: pressed again {{minutes}} after {{time}}"
+      },
+      "badge": {
+        "whoWhen": "{{who}}, {{when}}",
+        "hr": "Placed by HR ({{who}})",
+        "hrKept": "Kept on this day by HR ({{who}})",
+        "auto": "Placed automatically: {{reason}}"
+      },
+      "reason": {
+        "keyAfterIn": "a check-out key; {{day}} ends on an IN at {{time}} ({{minutes}} before).",
+        "keyAfterInShort": "a check-out key after an open time in on {{day}}.",
+        "openIn": "{{day}} ends on an IN at {{time}} with no out ({{minutes}} before).",
+        "openInShort": "{{day}} ends on an IN with no out.",
+        "keyNoPunch": "a check-out key in the small hours; {{day}} has no punch.",
+        "emptyDay": "{{day}} had no punch and {{next}} reads right only without this one.",
+        "repeat": "pressed again {{minutes}} after {{time}}; not counted.",
+        "repeatShort": "pressed again a moment later; not counted.",
+        "unknown": "no reason was given."
+      },
+      "note": {
+        "key": "Read as a time out: a check-out key on a terminal whose keys are followed.",
+        "lone": "Read as a time out: the day's one punch, near the end of its shift.",
+        "cameBack": "A time out with no time in before it (came back without punching): use Edit day with the time away.",
+        "outNoIn": "A time out with no time in before it: enter the time in.",
+        "inNoOut": "A time in with no time out after it."
+      },
+      "menu": {
+        "open": "Change",
+        "openTitle": "What to do with this punch",
+        "dayBefore": "Make it the time out of {{day}}",
+        "keep": "Keep it on {{day}}",
+        "readIn": "Read it as a time in",
+        "readOut": "Read it as a time out",
+        "skip": "Do not count this punch",
+        "takeBack": "Take back",
+        "takeBackAuto": "The rule may place it again; choose Keep it on this day to stop it.",
+        "paid": "The day this punch counts on is paid: a punch cannot be taken off a paid day. Raise a payroll adjustment instead."
+      },
+      "preview": {
+        "loading": "Working out what changes…",
+        "before": "Before",
+        "after": "After",
+        "noRecord": "No record",
+        "created": "A new day",
+        "removed": "The day is removed: no punch is left on it.",
+        "paid": "Paid: its figures stay as they were paid.",
+        "same": "No change",
+        "nothing": "No day changes.",
+        "field": {
+          "status": "Status",
+          "in": "Time in",
+          "out": "Time out",
+          "worked": "Worked",
+          "overtime": "Overtime",
+          "anomalies": "To look at"
+        }
+      },
+      "held": "held {{minutes}}",
+      "outOnly": {
+        "nextMorning": "Time in missing · time out {{time}} the next morning",
+        "sameDay": "Time in missing · time out {{time}}"
+      },
+      "dialog": {
+        "takeBackTitle": "Take back the placement of {{time}}",
+        "giveBackTitle": "Give {{day}} back to the machine",
+        "who": "{{name}} — the punch at {{time}} ({{day}})",
+        "note": "Note (optional)",
+        "notePlaceholder": "For example: forgot to punch in; the manager confirmed.",
+        "following": "Do the same for the following days with the same pattern ({{days}})",
+        "followingHint": "It stops at the first day that does not match, 14 days at most.",
+        "giveBackFirst": "Give {{day}} back to the machine and make {{time}} its time out",
+        "giveBackFirstOther": "Give {{day}} back to the machine first",
+        "giveBackText": "The day is worked out again from the machine's punches. The figures entered by hand are kept aside, not lost.",
+        "confirm": "Confirm",
+        "saved": "Saved: the days are worked out again."
+      },
+      "giveBack": {
+        "banner": "Entered by hand on {{date}} by {{who}} — the machine's punches are not read.",
+        "bannerDate": "Entered by hand (last saved {{date}}) — the machine's punches are not read.",
+        "bannerPlain": "Entered by hand — the machine's punches are not read.",
+        "button": "Give it back to the machine",
+        "pending": "A correction request of this day is waiting: decide it first.",
+        "paid": "This day is paid: it cannot be given back."
+      },
+      "server": {
+        "ownDayOrBefore": "This punch can count only on its own day or the day before.",
+        "notTheirs": "This punch is not this person's.",
+        "scope": "You can only change the punches of the branches you manage.",
+        "busy": "Attendance is being processed; try again in a moment.",
+        "pendingCorrection": "A correction request for this day is waiting: decide it first.",
+        "notManual": "This day was not entered by hand: the machine already reads its punches.",
+        "mayPlaceAgain": "The rule may place it again; choose Keep it on this day to stop it.",
+        "badDecision": "Choose: count the overtime, or count the shift only.",
+        "manualGiveBack": "{{day}} was entered by hand. Give it back to the machine first — or choose 'Give {{target}} back and make {{time}} its time out'.",
+        "manual": "{{day}} was entered by hand. Give it back to the machine first.",
+        "paidSource": "{{day}} is paid: a punch cannot be taken off a paid day. Raise a payroll adjustment instead.",
+        "paidGiveBack": "{{day}} is paid: it cannot be given back to the machine. Raise a payroll adjustment instead.",
+        "paidTarget": "{{day}} is paid: its figures stay as they were paid. {{other}} stops counting this punch.",
+        "nextMorning": "{{time}} on {{day}} is counted on {{counted}}: make that punch the time out of {{target}} instead (Daily attendance, the day, Punches).",
+        "followingPlaced_one": "{{count}} following day was placed the same way.",
+        "followingPlaced_other": "{{count}} following days were placed the same way.",
+        "checkOwnButtons": "A punch check is decided with its own buttons: count the overtime, count the shift only, or change how a punch is read.",
+        "offShiftNoExcuse": "A day worked outside its rostered shift cannot be excused: keep the roster, enter the day by hand or change the roster.",
+        "noPlacement": "This punch has no placement to take back.",
+        "badRole": "Choose how the punch is read: a time in, a time out, not counted, or kept on its day.",
+        "checkAnsweredByHand": "This check was answered when the day was entered by hand.",
+        "periodRange": "Choose the first and the last day of the period (the last on or after the first).",
+        "paidPeriod": "This period is paid — raise a payroll adjustment instead.",
+        "checkNotFound": "This punch check no longer exists: read the day again.",
+        "employeeNotFound": "Employee not found.",
+        "recordNotFound": "This day has no attendance record.",
+        "deviceNotFound": "This terminal no longer exists.",
+        "badKeyUse": "Choose Automatic, Follow the check-out key or Ignore the keys.",
+        "noteTooLong": "The note can be at most 300 characters.",
+        "notAvailable": "Placing punches on their day is not available yet: the database update for it has not been applied."
+      }
+    },
+    "punchCheck": {
+      "title": "Check the punches",
+      "badge": "Check",
+      "badgeTitle": "The punches of this day need a person; its overtime is held until then.",
+      "help": "The machine could not be sure how to read this day. Its overtime is not counted until somebody decides, and the month cannot go to payroll before that.",
+      "longDay": "{{from}} → {{to}} ({{length}}), {{over}} longer than the shift, no punch in between. Overtime is not counted until you decide.",
+      "longDayNoShift": "{{from}} → {{to}} ({{length}}), no punch in between. Overtime is not counted until you decide.",
+      "dayBefore": "{{time}} on {{day}} may be the time out of {{before}}",
+      "withWhy": "{{main}} ({{why}}).",
+      "withoutWhy": "{{main}}.",
+      "why": {
+        "openIn": "{{day}} ends on an IN at {{time}} with no out",
+        "noPunch": "{{day}} has no punch",
+        "noShift": "nobody starts work at {{time}}"
+      },
+      "offShift": "{{from}} → {{to}}, outside the rostered {{shift}} {{start}}–{{end}}. Overtime is not counted.",
+      "offShiftNoName": "{{from}} → {{to}}, outside the rostered shift {{start}}–{{end}}. Overtime is not counted.",
+      "held": "Overtime held: {{minutes}}",
+      "worked": "It was worked: count the overtime",
+      "shiftOnly": "Count the shift only",
+      "enterTimes": "Enter the real times",
+      "changeRead": "Change how a punch is read",
+      "makeOut": "Make it the time out of {{day}}",
+      "keep": "Keep it on {{day}}",
+      "keepRoster": "Keep the roster",
+      "enterByHand": "Enter the day by hand",
+      "openRoster": "Open the roster",
+      "noExcuse": "A day worked outside its rostered shift cannot be excused: overtime measured against the wrong shift means nothing.",
+      "decided": {
+        "Excused": "Decided: the overtime is counted ({{who}}, {{when}}).",
+        "Deducted": "Decided: only the shift is counted ({{who}}, {{when}}).",
+        "Corrected": "The day was entered by hand."
+      },
+      "confirmTitle": "{{what}} — {{name}}, {{date}}",
+      "confirmWorked": "The {{minutes}} held are counted as overtime of the day. Pay still follows an approved overtime request.",
+      "confirmShiftOnly": "The day counts its shift only: the {{minutes}} held are not counted.",
+      "notePlaceholder": "For example: the manager confirmed the double shift.",
+      "saved": {
+        "Worked": "The overtime of {{name}}, {{date}} is counted.",
+        "ShiftOnly": "Only the shift is counted for {{name}}, {{date}}."
+      },
+      "notFound": "The check of this day could not be read: decide it from Daily attendance."
+    },
+    "punchDryRun": {
+      "open": "Check a month before switching on…",
+      "openTitle": "What the automatic placement of punches would do over a month, before it is switched on. Nothing is saved.",
+      "title": "Check a month before switching on",
+      "intro": "Every punch the automatic rule would move, and every day that would carry a check, with each day's figures before and after. Nothing is saved: read it before Settings → Attendance → \"Place and check punches automatically from\" is filled in.",
+      "month": "Month",
+      "branch": "Branch",
+      "allBranches": "All branches",
+      "run": "Check",
+      "autoOn": "The rule is on from {{date}}.",
+      "autoOff": "The rule is off: nothing is placed automatically yet.",
+      "summary": "{{people}} people read · {{moves}} punch(es) would move · {{days}} day(s) would change or carry a check.",
+      "moves": "Punches that would move",
+      "days": "Days that would change or carry a check",
+      "none": "Nothing would change in this month.",
+      "col": {
+        "person": "Employee",
+        "punch": "Punch",
+        "from": "Counts on now",
+        "to": "Would count on",
+        "why": "Why"
+      },
+      "checks": "Check: {{reasons}}",
+      "reason": {
+        "LongDay": "long day",
+        "OffShift": "another shift",
+        "DayBefore": "may be the day before's time out"
+      }
+    },
+    "devicesKeys": {
+      "column": "Punch keys",
+      "columnTitle": "Whether this terminal's check-out key is followed. A check-out key is pressed on purpose; a check-in key is often just what the terminal shows when nobody presses anything, so it never decides anything.",
+      "choice": {
+        "Auto": "Automatic",
+        "Trust": "Follow the check-out key",
+        "Ignore": "Ignore the keys"
+      },
+      "measured": "{{days}} clean days · check-out key on {{last}} % of time outs, {{first}} % of time ins — {{verdict}}",
+      "verdict": {
+        "followed": "followed",
+        "notUsed": "not used"
+      },
+      "clock": "set by the clock — not used",
+      "few": "{{days}} clean days — too few to decide, not used",
+      "never": "Not measured yet",
+      "measure": "Measure now",
+      "measureTitle": "Measure every terminal's keys over the last 60 days now (it also runs every night).",
+      "measuring": "Measuring…",
+      "measuredCount_one": "The keys of {{count}} terminal were measured.",
+      "measuredCount_other": "The keys of {{count}} terminals were measured.",
+      "saved": "Saved: the days of this terminal's people are read again.",
+      "loadError": "The punch keys could not be read: {{error}}"
     }
   },
   "payroll": {
@@ -3714,7 +3970,8 @@
       "debounceHint": "A finger held a moment too long registers three times in four seconds. Within this window the repeats count as one press. 0 turns it off.",
       "footnote": "Applies when punches are processed. Changing this does not rewrite past days — use Re-process day on the <daily>Daily page</daily> to re-derive a day.",
       "missingMain": "Punch interpretation is not configured on the server.",
-      "missingBody": "The PunchDirection settings are missing from core.SETTING. Run <code>14_punch_direction.sql</code>, then press Refresh."
+      "missingBody": "The PunchDirection settings are missing from core.SETTING. Run <code>14_punch_direction.sql</code>, then press Refresh.",
+      "oneByOne": "Punches can also be placed one by one (Daily attendance, the day, Punches)."
     },
     "notifications": {
       "notifyOnRequestClosed": "Automatic email when a request ends",
@@ -3762,8 +4019,11 @@
       "explain": {
         "toleranceZero": "Zero: every minute past the shift start or before its end becomes an anomaly for HR to decide.",
         "tolerance": "On a 07:00–15:00 shift: punching in at {{lateIn}} or later, or out at {{earlyOut}} or earlier, becomes an anomaly for HR to decide. A shift with its own Grace uses that instead.",
-        "fraction": "This is a fraction of the day, not a percentage: {{value}} means {{percent}}%."
-      }
+        "fraction": "This is a fraction of the day, not a percentage: {{value}} means {{percent}}%.",
+        "punchAutoOff": "Off: nothing is placed or checked automatically. HR can still place punches by hand.",
+        "repeatOff": "0: a second press is always counted."
+      },
+      "noDate": "No date (off)"
     },
     "rowTitles": {
       "ExitLeaveBasis": "Exit leave basis",
@@ -3790,7 +4050,11 @@
       "WhatsAppPhoneNumberId": "Sending number id",
       "WhatsAppAccessToken": "Access token",
       "WhatsAppTemplateName": "Template name",
-      "RosterNewHireSixDayMonths": "New employees: months of 6-day weeks"
+      "RosterNewHireSixDayMonths": "New employees: months of 6-day weeks",
+      "PunchAutoFrom": "Place and check punches automatically from",
+      "PunchAutoBefore": "A first punch before this time may be the day before's time out",
+      "PunchLongDayHours": "A day longer than its shift by more than … hours is checked; its overtime waits for a decision",
+      "PunchRepeatMinutes": "A second press within … minutes is not counted when it leaves a punch unpaired"
     },
     "bookingMail": {
       "title": "Bookings mailbox",
@@ -3859,6 +4123,12 @@
         "bad-from": "The From address is empty or is not an e-mail address.",
         "hr-off": "The HR mail server is empty, so the HR mail is switched off."
       }
+    },
+    "rowHints": {
+      "PunchAutoFrom": "Empty = off: punches are read exactly as before. From this work date on, the system places a punch on the day before by itself only where the case is certain, and raises \"Check the punches\" for the rest. Run the month check on Daily attendance first.",
+      "PunchAutoBefore": "HH:mm, 04:00 by default. A shift starting earlier lowers it (to an hour before that shift).",
+      "PunchLongDayHours": "4 by default: on an 8-hour shift, a stretch of more than 12 hours is checked.",
+      "PunchRepeatMinutes": "10 by default. 0 turns it off."
     }
   },
   "booking": {

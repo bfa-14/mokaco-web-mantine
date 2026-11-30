@@ -9,10 +9,10 @@
  * Pure, no imports: `npm test` reads this file directly.
  */
 
-export type TodayGroup = 'notYet' | 'in' | 'left' | 'leave' | 'rest' | 'offRoster'
+export type TodayGroup = 'notYet' | 'in' | 'left' | 'check' | 'leave' | 'rest' | 'offRoster'
 
 /** The order the lists are shown in: what needs a look first. */
-export const TODAY_GROUPS: TodayGroup[] = ['notYet', 'in', 'left', 'offRoster', 'leave', 'rest']
+export const TODAY_GROUPS: TodayGroup[] = ['notYet', 'in', 'left', 'check', 'offRoster', 'leave', 'rest']
 
 export interface TodayRosterRow {
   employeeId: number
@@ -54,6 +54,15 @@ export interface TodayOffRoster {
   state: string
 }
 
+/**
+ * An open "Check the punches" of today whose reasons include the day before (script 131): the day's first punch, in the
+ * small hours, may be last night's time out. `punchUtc` is that punch (the check's suggested punch).
+ */
+export interface TodayDayBeforeCheck {
+  attendanceId: number
+  punchUtc: string | null
+}
+
 export interface TodayPerson {
   employeeId: number
   name: string
@@ -76,6 +85,8 @@ export interface TodayPerson {
   onRestDay: boolean
   punchCount: number
   attendanceId: number | null
+  /** The day's first punch may be last night's time out (an open check): shown as such, never as "in since". */
+  yesterdayOut: string | null
 }
 
 export interface TodayBoard {
@@ -84,6 +95,8 @@ export interface TodayBoard {
   notYet: number
   off: number
   offRoster: number
+  /** People whose only punch today may be last night's time out (not counted as arrived). */
+  check: number
 }
 
 /** Beirut's wall clock now, 'yyyy-MM-ddTHH:mm'. */
@@ -128,17 +141,25 @@ function blank(employeeId: number, name: string, group: TodayGroup): TodayPerson
     onRestDay: false,
     punchCount: 0,
     attendanceId: null,
+    yesterdayOut: null,
   }
 }
 
 /**
  * At work or gone: an In and no Out, or Ins and Outs that do not pair yet (back from a break), is "in";
- * a day that pairs up is "left".
+ * a day that pairs up is "left". A day with an Out and no In (script 131: the time in was forgotten) is "left" too:
+ * whoever punched out is gone, whatever is missing before it.
  */
 function presence(record: TodayRecord): 'in' | 'left' {
   if (!record.lastOutUtc) return 'in'
+  if (!record.firstInUtc) return 'left'
   return record.hasAnomaly ? 'in' : 'left'
 }
+
+/** The day has a punch of its own: an In, or an Out whose In was forgotten (never "not yet"). */
+const hasPunch = (record: TodayRecord | undefined) => !!record && (!!record.firstInUtc || !!record.lastOutUtc)
+
+const sameMinute = (a: string | null, b: string | null) => !!a && !!b && a.slice(0, 16) === b.slice(0, 16)
 
 export function buildTodayBoard(input: {
   today: string
@@ -148,8 +169,18 @@ export function buildTodayBoard(input: {
   records: TodayRecord[]
   leave: TodayLeave[]
   offRoster: TodayOffRoster[]
+  /** Today's open checks whose first punch may be last night's time out (none when the read failed). */
+  dayBeforeChecks?: TodayDayBeforeCheck[]
 }): TodayBoard {
   const { today, now } = input
+  const dayBefore = new Map((input.dayBeforeChecks ?? []).map((c) => [c.attendanceId, c.punchUtc]))
+  /** The record's first punch is the one its open check says may be last night's out. */
+  const yesterdayOutOf = (record: TodayRecord) => {
+    const punch = dayBefore.get(record.attendanceId)
+    return punch !== undefined && (punch === null || sameMinute(punch, record.firstInUtc)) ? record.firstInUtc : null
+  }
+  /** ...and it is the day's only reading (a lone In): the person is not shown as at work since then. */
+  const onlyYesterdayOut = (record: TodayRecord) => !!yesterdayOutOf(record) && !record.lastOutUtc
   const isToday = (date: string) => date.slice(0, 10) === today
   const roster = input.roster.filter((r) => isToday(r.workDate))
   const records = new Map(input.records.filter((r) => isToday(r.workDate)).map((r) => [r.employeeId, r]))
@@ -167,8 +198,8 @@ export function buildTodayBoard(input: {
     const shiftStart = hhmm(row.startTime)
     const shiftEnd = hhmm(row.endTime)
 
-    if (record?.firstInUtc) {
-      const person = blank(row.employeeId, row.fullName, presence(record))
+    if (record && hasPunch(record)) {
+      const person = blank(row.employeeId, row.fullName, onlyYesterdayOut(record) ? 'check' : presence(record))
       Object.assign(person, {
         shiftName: row.shiftName,
         shiftStart,
@@ -179,6 +210,7 @@ export function buildTodayBoard(input: {
         workedMinutes: record.workedMinutes,
         onRestDay: row.isRestDay,
         attendanceId: record.attendanceId,
+        yesterdayOut: yesterdayOutOf(record),
       })
       people.push(person)
       continue
@@ -217,14 +249,15 @@ export function buildTodayBoard(input: {
 
   // Days with punches and no roster row of today (a month that is not approved yet has days like that).
   for (const record of records.values()) {
-    if (seen.has(record.employeeId) || !record.firstInUtc) continue
+    if (seen.has(record.employeeId) || !hasPunch(record)) continue
     seen.add(record.employeeId)
-    const person = blank(record.employeeId, record.fullName, presence(record))
+    const person = blank(record.employeeId, record.fullName, onlyYesterdayOut(record) ? 'check' : presence(record))
     person.firstIn = record.firstInUtc
     person.lastOut = record.lastOutUtc
     person.lateMinutes = record.lateMinutes
     person.workedMinutes = record.workedMinutes
     person.attendanceId = record.attendanceId
+    person.yesterdayOut = yesterdayOutOf(record)
     people.push(person)
   }
 
@@ -250,6 +283,7 @@ export function buildTodayBoard(input: {
   groups.in.sort((a, b) => (a.firstIn ?? '').localeCompare(b.firstIn ?? '') || byName(a, b))
   groups.left.sort((a, b) => (b.lastOut ?? '').localeCompare(a.lastOut ?? '') || byName(a, b))
   groups.offRoster.sort((a, b) => (a.firstIn ?? '').localeCompare(b.firstIn ?? '') || byName(a, b))
+  groups.check.sort((a, b) => (a.firstIn ?? '').localeCompare(b.firstIn ?? '') || byName(a, b))
   groups.leave.sort(byName)
   groups.rest.sort(byName)
 
@@ -259,5 +293,6 @@ export function buildTodayBoard(input: {
     notYet: groups.notYet.length,
     off: groups.leave.length + groups.rest.length,
     offRoster: groups.offRoster.length,
+    check: groups.check.length,
   }
 }

@@ -37,13 +37,19 @@ export function TodayBoard({
   const load = useCallback(async () => {
     const today = companyToday()
     try {
-      const [roster, records, leave, offRoster] = await Promise.all([
+      const [roster, records, leave, offRoster, checks] = await Promise.all([
         rosterService.get(today, today, undefined, branchId ?? undefined),
         attendanceService.get(today, today, undefined, branchId ?? undefined),
         rosterService.leaveDays(today, today, branchId).catch(() => []),
         attendanceService.getUnrosteredDays(today, today, { branchId }).catch(() => []),
+        // Script 131: a first punch in the small hours that may be last night's time out (an open check) is not
+        // "in since 00:28". Without the read (an older database) the board is as before.
+        attendanceService.getPunchChecks(today, today, branchId).catch(() => []),
       ])
-      setBoard(buildTodayBoard({ today, now: companyNow(), roster, records, leave, offRoster }))
+      const dayBeforeChecks = checks
+        .filter((c) => c.decision == null && c.reasons.includes('DayBefore'))
+        .map((c) => ({ attendanceId: c.attendanceId, punchUtc: c.suggestPunchUtc }))
+      setBoard(buildTodayBoard({ today, now: companyNow(), roster, records, leave, offRoster, dayBeforeChecks }))
       setError(null)
     } catch (err) {
       setError(getErrorMessage(err))
@@ -107,6 +113,7 @@ export function TodayBoard({
             <Counter value={board.arrived} label={t('attendance.today.counter.arrived')} tone="ok" />
             <Counter value={board.notYet} label={t('attendance.today.counter.notYet')} tone={board.notYet ? 'warn' : 'muted'} />
             <Counter value={board.off} label={t('attendance.today.counter.off')} tone="muted" />
+            {board.check > 0 && <Counter value={board.check} label={t('attendance.today.counter.check')} tone="warn" />}
             {board.offRoster > 0 && (
               <Counter value={board.offRoster} label={t('attendance.today.counter.offRoster')} tone="warn" />
             )}
@@ -127,6 +134,7 @@ export function TodayBoard({
                   <span className="today-group-count">{board.groups[group].length}</span>
                 </div>
                 {group === 'offRoster' && <p className="hint">{t('attendance.today.offRosterHint')}</p>}
+                {group === 'check' && <p className="hint">{t('attendance.today.checkHint')}</p>}
                 <div className="today-list">
                   {board.groups[group].map((person) => (
                     <PersonCard key={`${group}-${person.employeeId}`} person={person} onOpenDay={onOpenDay} />
@@ -175,7 +183,12 @@ function stateChip(person: TodayPerson, t: (key: string, options?: Record<string
           ? t('attendance.today.state.backIn', { time: formatTime(person.firstIn) })
           : t('attendance.today.state.in', { time: formatTime(person.firstIn) }),
       }
+    case 'check':
+      // Script 131: the day's only punch, in the small hours, may be last night's time out (an open check).
+      return { tone: 'late', text: t('attendance.today.state.yesterdayOut', { time: formatTime(person.yesterdayOut ?? person.firstIn) }) }
     case 'left':
+      // An Out with no In (script 131): the time out is known, the time in is missing.
+      if (!person.firstIn) return { tone: 'late', text: t('attendance.today.state.leftNoIn', { time: formatTime(person.lastOut) }) }
       return {
         tone: 'muted',
         text: t('attendance.today.state.left', {
@@ -221,7 +234,10 @@ function PersonCard({ person, onOpenDay }: { person: TodayPerson; onOpenDay: (at
           <span className="badge badge--late">{t('attendance.today.late', { minutes: formatMinutes(person.lateMinutes) })}</span>
         )}
         {person.onRestDay && <span className="badge badge--muted">{t('attendance.today.onRestDay')}</span>}
-        {person.attendanceId !== null && (person.group === 'in' || person.group === 'left') && (
+        {person.yesterdayOut && person.group !== 'check' && (
+          <span className="badge badge--late">{t('attendance.today.state.yesterdayOut', { time: formatTime(person.yesterdayOut) })}</span>
+        )}
+        {person.attendanceId !== null && (person.group === 'in' || person.group === 'left' || person.group === 'check') && (
           <Button variant="subtle" size="compact-sm" onClick={() => onOpenDay(person.attendanceId as number)}>
             {t('attendance.today.view')}
           </Button>

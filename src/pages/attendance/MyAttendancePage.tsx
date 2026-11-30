@@ -11,6 +11,7 @@ import { ReportDayDialog, reportStateText } from './DayReports'
 import { useLanguage } from '../../i18n/useLanguage'
 import { currentLocale } from '../../i18n'
 import { formatDayLabel, formatMinutes, formatTime } from './attendanceFormat'
+import { isOutOnly, outOnlyWords } from './punchPlacement'
 import { StatusBadge } from './attendanceShared'
 import './attendance.css'
 
@@ -269,7 +270,9 @@ function DayRow({
       </div>
       <div className="my-day-actual">
         {day.status && <StatusBadge status={day.status} />}
-        {(day.firstIn || day.lastOut) && (
+        {/* Script 131: a day whose time in was forgotten keeps its time out - often the next morning's punch. */}
+        {isOutOnly(day) && day.lastOut && <span>{outOnlyWords(day.workDate, day.lastOut, t)}</span>}
+        {day.firstIn && (
           <span>
             {t('attendance.my.times', {
               in: formatTime(day.firstIn),

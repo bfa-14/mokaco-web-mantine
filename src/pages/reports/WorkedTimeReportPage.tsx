@@ -381,7 +381,14 @@ function DayList({ days }: { days: WorkedTimeDay[] }) {
             </td>
             <td>{kindText(d, t, arabic)}</td>
             <td>{d.firstIn ? formatTime(d.firstIn) : t('common.dash')}</td>
-            <td>{d.lastOut ? formatTime(d.lastOut) : t('common.dash')}</td>
+            {/* A day whose time in was forgotten (script 131) may end on the next morning's punch: said so. */}
+            <td>
+              {d.lastOut
+                ? !d.firstIn && d.lastOut.slice(0, 10) > d.workDate.slice(0, 10)
+                  ? t('attendance.punches.time.nextDay', { time: formatTime(d.lastOut) })
+                  : formatTime(d.lastOut)
+                : t('common.dash')}
+            </td>
             <td className="num">{d.workedMinutes ? reportMinutes(d.workedMinutes) : t('common.dash')}</td>
             <td className="num">{d.overtimeMinutes ? reportMinutes(d.overtimeMinutes) : t('common.dash')}</td>
             <td>

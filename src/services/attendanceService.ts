@@ -15,8 +15,11 @@ import type {
   AttendanceSummary,
   Correction,
   CorrectionCreateRequest,
+  DayPunches,
   Device,
   DeviceApiKeyResult,
+  DeviceKeyUse,
+  DevicePunchKeys,
   DeviceCreateRequest,
   DevicePullResult,
   DeviceTestResult,
@@ -39,6 +42,13 @@ import type {
   MarkAbsenteesResult,
   PayrollReadiness,
   ProcessResult,
+  PunchAutoDryRun,
+  PunchAutoDryRunRequest,
+  PunchCheck,
+  PunchCheckDecisionRequest,
+  PunchPlacementLogEntry,
+  PunchPlacementRequest,
+  PunchPlacementResult,
   RawLog,
   RosterApplyPatternRequest,
   RosterBulkResult,
@@ -87,6 +97,18 @@ export const settingsService = {
 /** Terminals and the (device, PIN) → employee map. Read: ATTENDANCE_VIEW. Write: DEVICE_MANAGE. */
 export const devicesService = {
   getAll: () => apiRequest<Device[]>('/api/devices'),
+  /**
+   * Script 131: how each terminal's keys are used. A check-out key is followed only on a terminal measured as reliable
+   * (or set to "Follow"); a check-in key never decides anything. Read with ATTENDANCE_VIEW, changed with DEVICE_MANAGE.
+   */
+  getPunchKeys: () => apiRequest<DevicePunchKeys[]>('/api/devices/punch-keys'),
+  setPunchKeys: (deviceId: number, keyUse: DeviceKeyUse) =>
+    apiRequest<DevicePunchKeys>(`/api/devices/${deviceId}/punch-keys`, {
+      method: 'POST',
+      body: JSON.stringify({ keyUse }),
+    }),
+  /** Measures every terminal's keys over the last 60 days now (it also runs every night). */
+  measurePunchKeys: () => apiRequest<DevicePunchKeys[]>('/api/devices/punch-keys/measure', { method: 'POST' }),
   create: (request: DeviceCreateRequest) =>
     apiRequest<{ deviceId: number }>('/api/devices', {
       method: 'POST',
@@ -436,6 +458,54 @@ export const attendanceService = {
       `/api/attendance/mark-absentees?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
       { method: 'POST' },
     ),
+
+  /* ── Script 131: which day a punch counts on ──
+     Every write takes `dryRun`: true answers the before and after of every day it touches and writes nothing. */
+
+  /** The drawer's Punches section: every punch from the day before to noon of the next day, with its day and role. */
+  getDayPunches: (employeeId: number, date: string) =>
+    apiRequest<DayPunches>(`/api/attendance/day-punches/${employeeId}/${date.slice(0, 10)}`),
+  /** Places one punch on a day, read as In, Out or not at all (and the following days the same way, when asked). */
+  placePunch: (request: PunchPlacementRequest) =>
+    apiRequest<PunchPlacementResult>('/api/attendance/punch-placements', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    }),
+  /** Removes a punch's placement (HR's or the automatic rule's). */
+  takeBackPunch: (employeeId: number, rawLogId: number, dryRun: boolean) =>
+    apiRequest<PunchPlacementResult>('/api/attendance/punch-placements/take-back', {
+      method: 'POST',
+      body: JSON.stringify({ employeeId, rawLogId, dryRun }),
+    }),
+  /** The log of placements of one person's punches, newest first. */
+  getPlacementLog: (employeeId: number, from: string, to: string) =>
+    apiRequest<PunchPlacementLogEntry[]>(
+      `/api/attendance/punch-placements?employeeId=${employeeId}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    ),
+  /** A day entered by hand goes back to the machine: its punches are read again (the manual figures are kept aside). */
+  giveBackDay: (attendanceId: number, note: string | null, dryRun: boolean) =>
+    apiRequest<PunchPlacementResult>(`/api/attendance/${attendanceId}/give-back`, {
+      method: 'POST',
+      body: JSON.stringify({ note, dryRun }),
+    }),
+  /** Every "Check the punches" of a period, decided or not (ATTENDANCE_VIEW, branch-scoped). */
+  getPunchChecks: (from: string, to: string, branchId?: number | null) =>
+    apiRequest<PunchCheck[]>(
+      `/api/attendance/punch-checks?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` +
+        (branchId ? `&branchId=${branchId}` : ''),
+    ),
+  /** A long day or a day on another shift: count the overtime (Worked) or the shift only (ShiftOnly). */
+  decidePunchCheck: (anomalyId: number, request: PunchCheckDecisionRequest) =>
+    apiRequest<AnomalyDecisionResult>(`/api/attendance/anomalies/${anomalyId}/punch-check`, {
+      method: 'POST',
+      body: JSON.stringify(request),
+    }),
+  /** What the automatic rule would do over a period, before it is switched on (ATTENDANCE_MANAGE). Writes nothing. */
+  punchAutoDryRun: (request: PunchAutoDryRunRequest) =>
+    apiRequest<PunchAutoDryRun>('/api/attendance/punch-placements/dry-run', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    }),
 
   manual: (request: ManualAttendanceRequest) =>
     apiRequest<AttendanceRecord>('/api/attendance/manual', {

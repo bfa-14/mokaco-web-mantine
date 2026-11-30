@@ -723,10 +723,12 @@ export interface HrAdjustDayRequest {
 /* ── Anomalies (tolerance-based late / early / missing punch, decided by HR) ── */
 
 /**
- * LateArrival | EarlyDeparture | MissingPunch | HalfDayAbsence. The last is a half-day-leave day (D3) whose WORKED half
- * shows no punch: minutes to rule on like a late arrival — Excused covers them, Deducted takes them off the day.
+ * LateArrival | EarlyDeparture | MissingPunch | HalfDayAbsence | PunchCheck. HalfDayAbsence is a half-day-leave day (D3)
+ * whose WORKED half shows no punch: minutes to rule on like a late arrival — Excused covers them, Deducted takes them off
+ * the day. PunchCheck (script 131) is "Check the punches": a day too long for one shift, worked outside its rostered
+ * shift, or whose first punch may be the day before's time out; `minutes` is the overtime held until HR decides.
  */
-export type AnomalyType = 'LateArrival' | 'EarlyDeparture' | 'MissingPunch' | 'HalfDayAbsence'
+export type AnomalyType = 'LateArrival' | 'EarlyDeparture' | 'MissingPunch' | 'HalfDayAbsence' | 'PunchCheck'
 
 /** GET /api/attendance/worked-without-roster — punches on a day an APPROVED roster month gives the employee no row for. */
 export interface WorkedWithoutRoster {
@@ -1665,4 +1667,240 @@ export interface TeamShifts {
   from: string
   to: string
   shifts: TeamShift[]
+}
+
+/* ── Punch placement (script 131): which day a punch counts on, and read as what ──
+   Every shape below is the HTTP contract of script 131 (DESIGN §10). Times are the terminal's wall clock, like every
+   punch; a work date is 'yyyy-MM-ddT00:00:00'. The raw punches are never edited: a placement is a row of its own. */
+
+/** How a placed punch is read: a time in, a time out, or not counted at all. null on a placement = "keep it on this day". */
+export type PunchRole = 'IN' | 'OUT' | 'SKIP'
+
+/** The automatic rule that placed a punch (DESIGN §3.3): trusted check-out key (T1, T2), open IN (A), empty day (B), repeat press (R). */
+export type PunchAutoRule = 'T1' | 'T2' | 'A' | 'B' | 'R'
+
+/** Why a day carries "Check the punches". */
+export type PunchCheckReason = 'LongDay' | 'OffShift' | 'DayBefore'
+
+/** A punch's PUNCH_PLACEMENT row: who placed it, where, read as what, and why. */
+export interface PunchPlacementInfo {
+  source: 'HR' | 'Auto'
+  workDate: string
+  role: PunchRole | null
+  /** Auto rows: the rule. HR rows: null. */
+  reasonCode: PunchAutoRule | null
+  /** Auto: the rule's English reason as stored. HR: the note typed, or null. */
+  reason: string | null
+  byUserId: number | null
+  byName: string | null
+  atUtc: string
+}
+
+/** One raw punch in the drawer's Punches section. */
+export interface DayPunch {
+  rawLogId: number
+  punchTimeUtc: string
+  /** The terminal key: 0 check-in, 1 check-out, 2 break-out, 3 break-in, 4 overtime-in, 5 overtime-out. */
+  punchType: number
+  /** Pull | Device | Excel | Manual. */
+  source: string
+  deviceId: number | null
+  deviceName: string | null
+  serialNumber: string | null
+  /** The work date the punch counts on (a placement first, else the attribution rule). */
+  countsOn: string
+  /** null = not counted (notCounted says why). */
+  readAs: 'IN' | 'OUT' | null
+  notCounted: 'Repeat' | 'SetAside' | null
+  /** Why readAs is not the plain alternation of the day's punches, or null. */
+  forcedBy: 'Placement' | 'Key' | 'LonePunch' | null
+  placement: PunchPlacementInfo | null
+}
+
+/** One of the three days around the drawer's day (the day before, the day, the day after). */
+export interface DayPunchesDay {
+  workDate: string
+  attendanceId: number | null
+  status: string | null
+  firstInUtc: string | null
+  lastOutUtc: string | null
+  isManual: boolean
+  /** When the day was entered by hand, as best known; null when not manual or unknown. */
+  manualAtUtc: string | null
+  manualBy: string | null
+  hrNote: string | null
+  isPaid: boolean
+  /** A correction request of the day is waiting (giving the day back is refused then). */
+  pendingCorrection: boolean
+}
+
+/** GET /api/attendance/day-punches/{employeeId}/{date} — every punch from the day before to noon of the next day. */
+export interface DayPunches {
+  employeeId: number
+  fullName: string
+  workDate: string
+  /** The PunchAutoFrom setting; null = the automatic rule is off. */
+  autoFrom: string | null
+  days: DayPunchesDay[]
+  punches: DayPunch[]
+  /** The day's punch check (decided or not), or null. */
+  check: PunchCheck | null
+}
+
+/** One day as the records hold it, before or after a change. */
+export interface PunchDayFigures {
+  workDate: string
+  attendanceId: number | null
+  status: string | null
+  firstInUtc: string | null
+  lastOutUtc: string | null
+  workedMinutes: number
+  overtimeMinutes: number
+  /** Overtime held by an open or Deducted punch check, else 0. */
+  heldMinutes: number
+  /** The day's undecided anomaly types. */
+  anomalies: string[]
+  checkReasons: PunchCheckReason[]
+  isManual: boolean
+  isPaid: boolean
+}
+
+/** One day a change touches: before (null = no record) and after (null = the record is removed). */
+export interface PunchDayChange {
+  employeeId: number
+  fullName: string
+  workDate: string
+  before: PunchDayFigures | null
+  after: PunchDayFigures | null
+}
+
+/** POST /api/attendance/punch-placements. */
+export interface PunchPlacementRequest {
+  employeeId: number
+  rawLogId: number
+  /** 'yyyy-MM-dd': the punch's own date or the day before. */
+  workDate: string
+  role: PunchRole | null
+  note: string | null
+  applyToFollowing: boolean
+  giveBackManualDay: boolean
+  dryRun: boolean
+}
+
+/** A punch the following days offer to place the same way. */
+export interface PunchFollowingDay {
+  rawLogId: number
+  punchTimeUtc: string
+  workDate: string
+}
+
+/** What a placement, a take-back or a give-back did (or would do, on a dry run). */
+export interface PunchPlacementResult {
+  dryRun: boolean
+  placed: { rawLogId: number; punchTimeUtc: string; workDate: string; role: PunchRole | null }[]
+  following: PunchFollowingDay[]
+  days: PunchDayChange[]
+  notes: string[]
+}
+
+/** GET /api/attendance/punch-placements — the log of placements (insert-only). */
+export interface PunchPlacementLogEntry {
+  logId: number
+  employeeId: number
+  punchTimeUtc: string
+  rawLogId: number | null
+  action: 'Placed' | 'Removed' | 'Replaced'
+  oldWorkDate: string | null
+  newWorkDate: string | null
+  oldRole: PunchRole | null
+  newRole: PunchRole | null
+  source: 'HR' | 'Auto'
+  reason: string | null
+  byUserId: number | null
+  byName: string | null
+  atUtc: string
+}
+
+/** GET /api/attendance/punch-checks — one "Check the punches" with what its words need. */
+export interface PunchCheck {
+  anomalyId: number
+  attendanceId: number
+  employeeId: number
+  fullName: string
+  workDate: string
+  branchId: number | null
+  branchName: string | null
+  reasons: PunchCheckReason[]
+  heldMinutes: number
+  decision: AnomalyDecision | null
+  decidedBy: string | null
+  decidedAt: string | null
+  note: string | null
+  pairInUtc: string | null
+  pairOutUtc: string | null
+  pairMinutes: number | null
+  shiftMinutes: number | null
+  shiftName: string | null
+  shiftStartUtc: string | null
+  shiftEndUtc: string | null
+  suggestRawLogId: number | null
+  suggestPunchUtc: string | null
+  suggestWorkDate: string | null
+  dayBeforeWhy: 'OpenIn' | 'NoPunch' | 'NoShiftNear' | null
+  dayBeforeInUtc: string | null
+}
+
+/** POST /api/attendance/anomalies/{id}/punch-check: Worked (Excused) or ShiftOnly (Deducted). */
+export interface PunchCheckDecisionRequest {
+  decision: 'Worked' | 'ShiftOnly'
+  note: string | null
+}
+
+/** POST /api/attendance/punch-placements/dry-run (ATTENDANCE_MANAGE). */
+export interface PunchAutoDryRunRequest {
+  from: string
+  to: string
+  branchId: number | null
+}
+
+/** A punch the automatic rule would place. */
+export interface PunchAutoMove {
+  employeeId: number
+  fullName: string
+  branchName: string | null
+  rawLogId: number
+  punchTimeUtc: string
+  fromWorkDate: string
+  toWorkDate: string
+  role: PunchRole | null
+  reasonCode: PunchAutoRule | null
+  reason: string | null
+}
+
+export interface PunchAutoDryRun {
+  from: string
+  to: string
+  branchId: number | null
+  autoFrom: string | null
+  people: number
+  moves: PunchAutoMove[]
+  days: PunchDayChange[]
+}
+
+/** How a terminal's keys are used: measured (Auto), always followed (Trust), never (Ignore). */
+export type DeviceKeyUse = 'Auto' | 'Trust' | 'Ignore'
+
+/** GET /api/devices/punch-keys — one row per terminal. */
+export interface DevicePunchKeys {
+  deviceId: number
+  keyUse: DeviceKeyUse
+  cleanDays: number | null
+  outOnLastPct: number | null
+  outOnFirstPct: number | null
+  trusted: boolean | null
+  /** The check-out key is followed now (Trust, or Auto and trusted). */
+  followed: boolean
+  measuredUtc: string | null
+  setBy: string | null
+  setUtc: string | null
 }

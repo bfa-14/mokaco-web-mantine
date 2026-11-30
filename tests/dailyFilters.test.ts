@@ -19,7 +19,16 @@ const days = [
 ]
 
 test('each chip counts the days that answer it; today in progress is neither missing nor short', () => {
-  assert.deepEqual(quickFilterCounts(days, T), { late: 1, short: 1, absent: 1, missing: 1, inProgress: 1, overtime: 1, manual: 1, off: 1 })
+  assert.deepEqual(quickFilterCounts(days, T), { check: 0, late: 1, short: 1, absent: 1, missing: 1, inProgress: 1, overtime: 1, manual: 1, off: 1 })
+})
+
+test('"Check the punches" counts the days with an open punch check (script 131), by attendance day', () => {
+  const listed = days.map((d, i) => ({ ...d, attendanceId: 100 + i }))
+  const checks = new Set([100, 105, 999])
+  assert.equal(quickFilterCounts(listed, T, checks).check, 2)
+  assert.deepEqual(applyQuickFilters(listed, ['check'], T, checks).map((d) => d.attendanceId), [100, 105])
+  // no list of checks (an older API): nothing answers it
+  assert.equal(quickFilterCounts(listed, T).check, 0)
 })
 
 test('chips combine as "any of"; none chosen = every day', () => {

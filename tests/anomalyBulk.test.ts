@@ -60,3 +60,11 @@ test('the list read again is the same only when it holds exactly the rows on scr
   assert.equal(sameRows(screen, [rows[0], rows[3]]), false)         // same count, another row
   assert.equal(sameRows([], []), true)
 })
+
+test('a punch check is never decided in bulk: left out of the targets and counted on its own', () => {
+  const withCheck = [...rows, { anomalyId: 6, decision: null, type: 'PunchCheck', who: 'Ali' }, { anomalyId: 7, decision: 'Excused', type: 'PunchCheck', who: 'Ali' }]
+  const all = bulkTargets(withCheck, null)
+  assert.deepEqual(all.rows.map((row) => row.anomalyId), [1, 2, 4])
+  assert.equal(all.skipped, 1)
+  assert.equal(all.checks, 1)
+})
