@@ -62,6 +62,7 @@ import RoomsPage from './pages/bookings/RoomsPage'
 import BookingReportPage from './pages/bookings/BookingReportPage'
 import PaymentsPage from './pages/bookings/PaymentsPage'
 import GatewayTestPage from './pages/bookings/GatewayTestPage'
+import FeedbackPage from './pages/bookings/FeedbackPage'
 import MonthlyAttendanceReportPage from './pages/reports/MonthlyAttendanceReportPage'
 import DailyAttendanceReportPage from './pages/reports/DailyAttendanceReportPage'
 import LeaveBalanceReportPage from './pages/reports/LeaveBalanceReportPage'
@@ -287,6 +288,11 @@ export default function App() {
                     <Route
                       path="/bookings/gateway-test"
                       element={guard('/bookings/gateway-test', <GatewayTestPage />)}
+                    />
+                    {/* Script 132: what guests answered on the QR card at their table (FEEDBACK_VIEW). */}
+                    <Route
+                      path="/bookings/feedback"
+                      element={guard('/bookings/feedback', <FeedbackPage />)}
                     />
 
                     <Route

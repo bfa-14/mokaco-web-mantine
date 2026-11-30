@@ -31,6 +31,7 @@ import {
   IconSettings,
   IconSitemap,
   IconSquareX,
+  IconStar,
   IconTrash,
   IconUpload,
   IconUser,
@@ -103,6 +104,9 @@ export const DX_ICONS: Record<string, Icon> = {
 
   /* Not a DX name — the prep book is newer than the port. A cup, for the bar's recipes. */
   coffee: IconCoffee,
+
+  /* Not a DX name either — the table feedback (script 132) is newer still. A star, for the guests' stars. */
+  star: IconStar,
 
   /**
    * DX's group expander was 'spf': a DOWN chevron that rotates 180° when the group opens. Down

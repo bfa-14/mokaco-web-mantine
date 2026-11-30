@@ -175,6 +175,7 @@
       "rooms": "Rooms",
       "report": "Report",
       "payments": "Payments",
+      "feedback": "Table feedback",
       "gatewayTest": "Gateway test"
     },
     "myAttendance": "My attendance",
@@ -3397,6 +3398,7 @@
       "SHIFTS_VIEW_BRANCH": "See my branch's weekly shifts",
       "PREP_BOOK_VIEW": "See the drink recipes",
       "PREP_BOOK_MANAGE": "Upload or replace the recipe book",
+      "FEEDBACK_VIEW": "View table feedback",
       "SIS_LINK_ADMIN": "SIS link: settings, and posting approved payroll to the SIS expenses",
       "EMP_EXEMPT_SET": "Set \"No salary, attendance or roster\" on an employee",
       "PAYROLL_BASIS_SET": "Choose attendance or full salary for a payroll run and for each employee",
@@ -3512,6 +3514,7 @@
     "modules": {
       "Attendance": "Attendance",
       "Booking": "Booking",
+      "Bookings": "Bookings",
       "Core": "Core",
       "HR": "HR",
       "Payroll": "Payroll",
@@ -4059,7 +4062,8 @@
       "PunchAutoFrom": "Place and check punches automatically from",
       "PunchAutoBefore": "A first punch before this time may be the day before's time out",
       "PunchLongDayHours": "A day longer than its shift by more than … hours is checked; its overtime waits for a decision",
-      "PunchRepeatMinutes": "A second press within … minutes is not counted when it leaves a punch unpaired"
+      "PunchRepeatMinutes": "A second press within … minutes is not counted when it leaves a punch unpaired",
+      "FeedbackEmailTo": "Table feedback: send to"
     },
     "bookingMail": {
       "title": "Bookings mailbox",
@@ -4133,7 +4137,8 @@
       "PunchAutoFrom": "Empty = off: punches are read exactly as before. From this work date on, the system places a punch on the day before by itself only where the case is certain, and raises \"Check the punches\" for the rest. Run the month check on Daily attendance first. A change of the date is applied to the days already built, in the background (from the first of last month at the earliest); a day that is paid or entered by hand keeps its reading.",
       "PunchAutoBefore": "HH:mm, 04:00 by default. A shift starting earlier lowers it (to an hour before that shift).",
       "PunchLongDayHours": "4 by default: on an 8-hour shift, a stretch of more than 12 hours is checked.",
-      "PunchRepeatMinutes": "10 by default. 0 turns it off."
+      "PunchRepeatMinutes": "10 by default. 0 turns it off.",
+      "FeedbackEmailTo": "The e-mail addresses each new table feedback is sent to, from the bookings mailbox. Several addresses: separate them with ; (a comma works too). Empty: feedback is only stored, and read on Bookings > Table feedback. At most 200 characters in all: for more people, use a shared mailbox."
     },
     "server": {
       "carryOverExpires": "The carry-over expiry date must be MM-DD, for example 03-31 (empty means carried days never expire).",
@@ -4141,7 +4146,9 @@
       "punchAutoFrom": "The date must be yyyy-MM-dd, for example 2026-12-01 (empty means punches are not placed or checked automatically).",
       "punchAutoBefore": "The time must be HH:mm, for example 04:00.",
       "punchLongDayHours": "The number of hours must be a whole number from 1 to 12.",
-      "punchRepeatMinutes": "The number of minutes must be a whole number from 0 to 60 (0 counts every press)."
+      "punchRepeatMinutes": "The number of minutes must be a whole number from 0 to 60 (0 counts every press).",
+      "feedbackEmailTo": "\"{{address}}\" is not an e-mail address. Write one or more addresses, separated by ; or , (empty means the feedback is kept in HRMS only).",
+      "tooLong": "This value is too long: a setting holds at most 200 characters."
     }
   },
   "booking": {
@@ -4825,6 +4832,44 @@
       "Refunded": "refunded",
       "Unknown": "no clear answer"
     }
+  },
+  "feedback": {
+    "title": "Table feedback",
+    "subtitle": "What guests answered to “How was your visit?” on the QR card at their table.",
+    "help": "Guests scan the QR card on their table and leave one to five stars and, if they like, a line of text. They stay anonymous: no name, no phone. The count and the average follow the period and every filter, even when the list is cut short. The bars show every rating of the period and place, whatever the Stars filter: tap one to list only those stars, and tap it again to list them all. Each new review is also e-mailed from the bookings mailbox to the addresses in Settings (“Table feedback: send to”).",
+    "filter": {
+      "source": "Where",
+      "allSources": "Everywhere",
+      "stars": "Stars",
+      "allStars": "Any rating"
+    },
+    "starsLabel": "{{stars}} out of 5 stars",
+    "sourceUnknown": "Not named",
+    "periodTooLong": "Choose a period of at most {{max}} days.",
+    "summary": {
+      "count": "Reviews",
+      "countNote": "In this period, with these filters.",
+      "average": "Average",
+      "outOfFive": "out of 5 stars",
+      "noAverage": "No reviews to average.",
+      "distribution": "Stars given",
+      "distributionNote": "Every rating of the period and place, whatever the Stars filter.",
+      "barLabel": "{{stars}} out of 5 stars: {{reviews}} ({{percent}}%)",
+      "barOnly": "List only these. Tap again to list them all.",
+      "barShowAll": "Listed alone. Tap to list them all again."
+    },
+    "truncated": "Only the newest reviews are listed ({{shown}} of {{total}}); the figures above count them all. Choose a shorter period to list the rest.",
+    "empty": "No feedback in this period.",
+    "emptyHint": "Guests leave it on the QR card at their table. Try a longer period.",
+    "emptyFiltered": "Nothing matches these filters. Try another place or rating, or a longer period.",
+    "col": {
+      "when": "When",
+      "stars": "Stars",
+      "text": "What they said",
+      "source": "Where"
+    },
+    "noText": "No text",
+    "shown": "Reviews listed: {{shown}}"
   },
   "gateways": {
     "glance": {

@@ -2,7 +2,7 @@ import { Button, Checkbox, NumberInput, PasswordInput, Select, Switch, TextInput
 import { DatePickerInput, MonthPickerInput } from '@mantine/dates'
 import { useTranslation } from 'react-i18next'
 import { SettingRow } from './SettingsCard'
-import { boolValue, isOn } from './settingValues'
+import { boolValue, isOn, MAX_SETTING_LENGTH } from './settingValues'
 import {
   PUNCH_AUTO_FROM_KEY,
   PUNCH_LONG_DAY_HOURS_KEY,
@@ -325,6 +325,9 @@ export function SystemSettingRow({
     return label === path ? value : label
   }
   const dirty = draft !== setting.settingValue
+  // More than a setting holds: said at once and not saved, never cut (a box's maxLength cuts a pasted list silently,
+  // which is the very fault the API refuses: the last address loses its end).
+  const tooLong = draft.length > MAX_SETTING_LENGTH
   const example = describeValue(setting.settingKey, draft)
   const inputId = `setting-${setting.settingKey}`
 
@@ -348,6 +351,7 @@ export function SystemSettingRow({
       w={220}
       disabled={saving}
       autoComplete="new-password"
+      error={tooLong ? t('settings.server.tooLong') : undefined}
     />
   ) : isBool && known?.switchLabel ? (
     <Switch
@@ -420,6 +424,7 @@ export function SystemSettingRow({
       onChange={(e) => onDraftChange(e.currentTarget.value)}
       w={320}
       disabled={saving}
+      error={tooLong ? t('settings.server.tooLong') : undefined}
     />
   )
 
@@ -440,7 +445,7 @@ export function SystemSettingRow({
       control={
         <>
           {control}
-          <Button onClick={onSave} disabled={saving || !dirty}>
+          <Button onClick={onSave} disabled={saving || !dirty || tooLong}>
             {saving ? t('common.saving') : t('common.save')}
           </Button>
         </>
