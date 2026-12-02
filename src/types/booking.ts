@@ -1,3 +1,5 @@
+import type { BookingSisBrief, BookingSisPaymentState } from './sis'
+
 /**
  * Room booking — the shapes /api/bookings and /api/public/booking actually return.
  *
@@ -182,11 +184,23 @@ export interface BookingPaymentLine {
   method?: string | number | null
   reference?: string | null
   paidUtc: string
+  receivedBy?: string | null
+  /** Script 133: the Whish transaction number (Whish only, else null): the line reads "Whish · <number>". */
+  whishTransactionNo?: string | null
+  /** Script 133: the line's SIS state (null = off / not included / a refund). */
+  sisState?: BookingSisPaymentState | null
+  /** Script 133: SIS's receipt number of a payment sent by itself. */
+  sisPaymentNumber?: string | null
 }
 
 /** GET /api/bookings/{id} — the row plus its individual payment lines. */
 export interface BookingDetail extends BookingRow {
   payments?: BookingPaymentLine[]
+  /**
+   * Script 133: the booking's SIS state in short. NULL while the database lacks script 133 (and absent from an older
+   * API): then the Whish transaction number is neither asked nor kept. The drawer's SIS block reads GET {id}/sis.
+   */
+  sis?: BookingSisBrief | null
 }
 
 export interface BookingBlock {
@@ -371,12 +385,16 @@ export interface BookingRefundPayload {
   /** A PaymentMethodId from GET /api/bookings/payment-methods. */
   method: number
   reference?: string | null
+  /** Script 133: required when the method is Whish (at most 50 characters); refused with any other method. */
+  whishTransactionNo?: string | null
 }
 
 export interface BookingPaymentPayload {
   paymentMethodId: number
   amount: number
   reference?: string | null
+  /** Script 133: required when the method is Whish (at most 50 characters); refused with any other method. */
+  whishTransactionNo?: string | null
 }
 
 /**

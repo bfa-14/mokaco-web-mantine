@@ -3,8 +3,8 @@
  * server so a button appears exactly where it would be honoured. The server stays the lock: a run is posted once
  * (the database refuses a second posting), and every refusal arrives as its own sentence.
  *
- *   - Posting (Post to SIS / Retry) needs SIS_LINK_ADMIN or PAYROLL_APPROVE, and a run the server says may be posted
- *     now (approved, not posted, not being sent, the link on).
+ *   - Posting ("Send again", script 133; it was "Post to SIS" / "Retry") needs SIS_LINK_ADMIN or PAYROLL_APPROVE, and a
+ *     run the server says may be posted now (approved, not posted, not being sent, the link on).
  *   - While a run is being sent the card asks again every few seconds, for a while, then stops.
  *   - After posting, the card shows the rows that WERE posted (with SIS's numbers); before, the rows that would be.
  *   - The card's fixed sentences are its own words (English or Arabic), from the answer's figures; only SIS's refusals
@@ -15,8 +15,6 @@
  * No imports but types, and nothing that reads the browser: `npm test` runs this with Node alone.
  */
 import type {
-  SisBranch,
-  SisBranchMapRow,
   SisLinkView,
   SisPostingRowRecord,
   SisPostingState,
@@ -117,7 +115,8 @@ export function sisTestTone(outcome: SisTestOutcome): SisTone {
   return outcome === 'ok' ? 'good' : outcome === 'warn' ? 'warn' : 'bad'
 }
 
-/** Which button the card offers: Retry after a failure, Post to SIS otherwise, none when it may not be posted now. */
+/** Whether the card offers "Send again" (script 133: one button; 'retry' after a failure is shown in red, 'post' names the
+ *  approval day in its confirmation), none when it may not be posted now. */
 export function sisAction(view: SisRunView | null, holdsSisAdmin: boolean, holdsApprove: boolean): 'retry' | 'post' | null {
   if (!view || !view.canPost || !(holdsSisAdmin || holdsApprove)) return null
   return view.state === 'failed' ? 'retry' : 'post'
@@ -142,6 +141,8 @@ export interface SisShownRow {
   /** HRMS branches with no SIS branch whose total is 0 or less: shown, never sent. */
   noSisBranch: boolean
   sisBranchName: string
+  /** Script 133: the row goes to SIS's head office (the card says "Head office"). */
+  isHeadOffice: boolean
   hrmsBranches: string
   employeeCount: number | null
   amount: number
@@ -153,11 +154,17 @@ export interface SisShownRow {
 export function sisShownRows(view: SisRunView | null): SisShownRow[] {
   if (!view) return []
   const posted = view.attempts.find((a) => a.status === 'Posted')
-  if (posted && posted.rows.length > 0) return posted.rows.map(fromRecord)
+  if (posted && posted.rows.length > 0) {
+    // "Head office" as before posting: the server flags it on the row; an older server did not, so the preview's rows
+    // (the same SIS branches) say which SIS branch is the head office
+    const heads = new Set((view.preview?.rows ?? []).filter((r) => r.sisIsHeadOffice && r.sisBranchId != null).map((r) => r.sisBranchId))
+    return posted.rows.map((r) => fromRecord(r, heads))
+  }
   return (view.preview?.rows ?? []).map((r) => ({
     key: `p${r.rowNo}`,
     noSisBranch: r.sisBranchId == null,
     sisBranchName: r.sisBranchName,
+    isHeadOffice: !!r.sisIsHeadOffice,
     hrmsBranches: r.hrmsBranches.join(', '),
     employeeCount: r.employeeCount,
     amount: r.amount,
@@ -167,11 +174,12 @@ export function sisShownRows(view: SisRunView | null): SisShownRow[] {
   }))
 }
 
-function fromRecord(r: SisPostingRowRecord): SisShownRow {
+function fromRecord(r: SisPostingRowRecord, heads: Set<number | null>): SisShownRow {
   return {
     key: `r${r.sisPostingId}-${r.rowNo}`,
     noSisBranch: r.sisBranchId == null && !r.sisBranchName,
     sisBranchName: r.sisBranchName ?? '',
+    isHeadOffice: !!r.sisIsHeadOffice || (r.sisBranchId != null && heads.has(r.sisBranchId)),
     hrmsBranches: r.hrmsBranches ?? '',
     employeeCount: r.employeeCount,
     amount: r.amount,
@@ -205,41 +213,4 @@ export function sisLinkProblem(view: Pick<SisLinkView, 'problem' | 'problemCode'
 /** What a saved change of the link makes stale (the last connection test's result): a key that changes with it. */
 export function sisTestResetKey(view: Pick<SisLinkView, 'modifiedAtUtc' | 'credentialsAtUtc' | 'credentialsSaved' | 'signInRefusedAtUtc'>): string {
   return [view.modifiedAtUtc ?? '', view.credentialsAtUtc ?? '', view.credentialsSaved ? '1' : '0', view.signInRefusedAtUtc ?? ''].join('|')
-}
-
-/** The choices of the branch map dropdowns: SIS's branches loaded from SIS, plus any saved one SIS did not list. */
-export function sisBranchOptions(loaded: SisBranch[] | null, saved: { id: number | null; name: string | null }[]): { value: string; label: string }[] {
-  const options = new Map<string, string>()
-  for (const b of loaded ?? []) options.set(String(b.id), branchLabel(b))
-  for (const s of saved) if (s.id != null && !options.has(String(s.id))) options.set(String(s.id), s.name ?? `#${s.id}`)
-  return [...options.entries()].map(([value, label]) => ({ value, label }))
-}
-
-function branchLabel(b: SisBranch): string {
-  const name = b.name ?? `#${b.id}`
-  return b.code && b.code !== name ? `${name} (${b.code})` : name
-}
-
-/** The map as the server takes it: every HRMS branch, its SIS branch or null; the SIS name as SIS shows it. */
-export function sisMapItems(
-  rows: SisBranchMapRow[],
-  chosen: Record<number, string | null>,
-  loaded: SisBranch[] | null,
-): { branchId: number; sisBranchId: number | null; sisBranchName: string | null }[] {
-  return rows.map((row) => {
-    const pick = row.branchId in chosen ? chosen[row.branchId] : row.sisBranchId == null ? null : String(row.sisBranchId)
-    if (pick == null || pick === '') return { branchId: row.branchId, sisBranchId: null, sisBranchName: null }
-    const id = Number(pick)
-    const fromSis = loaded?.find((b) => b.id === id)
-    return { branchId: row.branchId, sisBranchId: id, sisBranchName: fromSis?.name ?? (row.sisBranchId === id ? row.sisBranchName : null) }
-  })
-}
-
-/** Has the map changed from what is saved? */
-export function sisMapChanged(rows: SisBranchMapRow[], chosen: Record<number, string | null>): boolean {
-  return rows.some((row) => {
-    if (!(row.branchId in chosen)) return false
-    const saved = row.sisBranchId == null ? null : String(row.sisBranchId)
-    return (chosen[row.branchId] || null) !== saved
-  })
 }

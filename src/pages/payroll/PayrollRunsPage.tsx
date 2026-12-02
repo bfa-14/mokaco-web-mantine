@@ -18,12 +18,14 @@ import { GridHeaderContent } from '../../components/grid/GridHeaderFilter'
 import { useLive } from '../../live/useLive'
 import { useLiveEnabled } from '../../live/useLiveSettings'
 import { payrollRunsService } from '../../services/payrollService'
+import { sisSendsService } from '../../services/sisService'
 import { exitPermissionsService } from '../../services/workflowService'
 import { dateTime } from '../workflow/workflowFormat'
 import { leaveTypesService } from '../../services/hrService'
 import type { AttendanceReadiness, PayBasis, PayrollRunListItem, PayrollRunType } from '../../types/payroll'
 import type { LeaveType } from '../../types/hr'
 import { payrollError } from './payrollChangeUi'
+import { sisNotPostedRunIds } from './sisSendRules'
 import './payroll.css'
 
 const EMPTY_RUNS: PayrollRunListItem[] = []
@@ -98,6 +100,9 @@ export default function PayrollRunsPage() {
      ATTENDANCE_MANAGE — not a payroll code (QA3 WEB-14). Offered on the code that endpoint checks, so the
      button appears exactly where pressing it works. */
   const canPostExitLeave = hasPermission(PERMISSION.ATTENDANCE_MANAGE)
+  /* SCRIPT 133: an approved run that is not posted to SIS says so here. The list itself does not carry it; Settings >
+     SIS link's summary does, and reading it needs SIS_LINK_ADMIN (the Owner and the Admin hold every code). */
+  const canSis = hasPermission(PERMISSION.SIS_LINK_ADMIN)
   const [runs, setRuns] = useState<PayrollRunListItem[]>(EMPTY_RUNS)
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -111,6 +116,8 @@ export default function PayrollRunsPage() {
   const [saving, setSaving] = useState(false)
   const [sorting, setSorting] = useState<SortingState>([])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
+  const [sisNotPosted, setSisNotPosted] = useState<Set<number>>(() => new Set())
+  const [sisReads, setSisReads] = useState(0)
 
   /* ── period close: posting converted exit-permission minutes as leave ── */
   const [closeOpen, setCloseOpen] = useState(false)
@@ -142,7 +149,21 @@ export default function PayrollRunsPage() {
   }, [])
 
   // LIVE: a run created, generated, approved or cancelled by anyone changes this list.
-  useLive(['payroll'], refresh, useLiveEnabled('payroll'))
+  const liveOn = useLiveEnabled('payroll')
+  useLive(['payroll'], refresh, liveOn)
+
+  // SCRIPT 133: which approved runs are not posted to SIS (advisory: a failed read, or a database without 133, marks none)
+  const readSis = useCallback(() => setSisReads((n) => n + 1), [])
+  useLive(['payroll'], readSis, liveOn && canSis)
+  useEffect(() => {
+    if (!canSis) return
+    let cancelled = false
+    sisSendsService
+      .summary()
+      .then((s) => { if (!cancelled) setSisNotPosted(sisNotPostedRunIds(s)) })
+      .catch(() => { if (!cancelled) setSisNotPosted(new Set()) })
+    return () => { cancelled = true }
+  }, [canSis, sisReads])
 
   // Leave types, for the period-close picker. Fetched only when the panel opens — it is a rare act,
   // and every other visit to this page should not pay for it.
@@ -247,14 +268,22 @@ export default function PayrollRunsPage() {
     }
   }, [period, notes, runType, payBasis, basisReason, navigate, t])
 
-  const statusCell = useCallback((s: string) => {
+  const statusCell = useCallback((s: string, runId: number) => {
     const cls =
       s === 'Approved' ? 'pr-chip pr-chip-approved'
       : s === 'Review' ? 'pr-chip pr-chip-review'
       : s === 'Cancelled' ? 'pr-chip pr-chip-cancelled'
       : 'pr-chip'
-    return <span className={cls}>{s === 'Approved' ? `🔒 ${t('payroll.status.Approved')}` : t(`payroll.status.${s}`, { defaultValue: s })}</span>
-  }, [t])
+    const chip = <span className={cls}>{s === 'Approved' ? `🔒 ${t('payroll.status.Approved')}` : t(`payroll.status.${s}`, { defaultValue: s })}</span>
+    if (s !== 'Approved' || !sisNotPosted.has(runId)) return chip
+    // script 133: approved and not posted to SIS - the run page says why and offers "Send again"
+    return (
+      <span className="pr-status-stack">
+        {chip}
+        <span className="pr-chip pr-chip-sis" title={t('sis.run.notPostedHint')}>{t('sis.run.notPosted')}</span>
+      </span>
+    )
+  }, [t, sisNotPosted])
 
   /** The period, with the off-cycle runs saying so — two runs can share a month otherwise — and (script 128) the
    *  months paid on full salary. */
@@ -297,7 +326,7 @@ export default function PayrollRunsPage() {
       columnHelper.accessor('status', {
         header: t('payroll.runs.col.status'),
         size: 130,
-        cell: (info) => statusCell(info.getValue()),
+        cell: (info) => statusCell(info.getValue(), info.row.original.payrollRunId),
         meta: { filterOptions: optionsFrom(grid, (r) => r.status), filterText: (v) => t(`payroll.status.${String(v)}`, { defaultValue: String(v) }) },
       }),
       columnHelper.accessor('payslipCount', { header: t('payroll.runs.col.payslips'), size: 90 }),

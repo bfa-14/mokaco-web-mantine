@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Badge,
@@ -54,6 +54,18 @@ import {
 } from './bookingShared'
 import { ReceiptModal } from './ReceiptModal'
 import { balanceOwed } from './bookingMoney'
+import { BookingSisBlock } from './BookingSisBlock'
+import {
+  normalizeWhishNumber,
+  paymentLineText,
+  whishNumberAsked,
+  whishNumberReady,
+  whishNumberToSend,
+  whishNumbersById,
+  WHISH_NUMBER_MAX,
+} from './bookingSisRules'
+import { sisSay } from '../payroll/sisServerWords'
+import './bookingSis.css'
 import { parseDecimal } from '../../components/numeric'
 import type { NumberInputValue } from '../../components/numeric'
 
@@ -82,6 +94,12 @@ import type { NumberInputValue } from '../../components/numeric'
  * "Record refund" until the position says Refunded. The refund fields and the flagged payment
  * lines come from GET /{id}, fetched beside the receipt and read defensively — an older build
  * sends none of them, and the drawer must still open.
+ *
+ * SIS (script 133, part E). A Whish payment or refund carries its Whish transaction number: the form asks for it when
+ * the method is Whish and the server keeps it (GET /{id} answers its `sis`), and the server refuses one without it, one
+ * already recorded on another payment (naming the booking) or one with another method — refusals worded in the page's
+ * language. Each payment line reads "Whish · <number>". The booking's SIS state (posted with SIS's numbers, waiting,
+ * refused with SIS's own words...) is the block at the foot, with "Send again" and "Check with SIS".
  */
 export function BookingDrawer({
   booking,
@@ -122,6 +140,8 @@ export function BookingDrawer({
   const [refundAmount, setRefundAmount] = useState<NumberInputValue>(0)
   const refundAmountValue = parseDecimal(refundAmount) ?? 0
   const [refundReference, setRefundReference] = useState('')
+  /** Script 133: the Whish transaction number of a Whish refund. */
+  const [refundWhishNo, setRefundWhishNo] = useState('')
   const [refundError, setRefundError] = useState<string | null>(null)
   const [paying, setPaying] = useState(false)
   const [methodId, setMethodId] = useState<number | null>(null)
@@ -129,6 +149,17 @@ export function BookingDrawer({
   const [amount, setAmount] = useState<NumberInputValue>(0)
   const amountValue = parseDecimal(amount) ?? 0
   const [reference, setReference] = useState('')
+  /** Script 133: the Whish transaction number of a Whish payment. */
+  const [whishNo, setWhishNo] = useState('')
+  /** Bumped after a payment or a refund: the SIS block reads the booking's SIS state again. */
+  const [sisRevision, setSisRevision] = useState(0)
+  /* The SIS block reads the booking's SIS state on its own (and after its Send again or Check): the header's "needs a
+     person" badge follows what it last read, so it never outlives the problem it named. */
+  const onSisAttention = useCallback((attention: boolean) => {
+    setDetail((current) =>
+      current?.sis && current.sis.attention !== attention ? { ...current, sis: { ...current.sis, attention } } : current,
+    )
+  }, [])
 
   const [methods, setMethods] = useState<PaymentMethod[]>([])
   const methodsLoaded = useRef(false)
@@ -199,9 +230,11 @@ export function BookingDrawer({
     setRefunding(false)
     setRefundError(null)
     setRefundReference('')
+    setRefundWhishNo('')
     setRefundMethodId(null)
     setPaying(false)
     setReference('')
+    setWhishNo('')
     setAmount(booking ? balanceOwed(booking.status, booking.balanceDue) : 0)
     setMethodId(null)
   }, [booking])
@@ -267,7 +300,7 @@ export function BookingDrawer({
 
   /** Money handed back. Stays in the drawer afterwards, refreshed: a partial refund is followed by the rest. */
   async function recordRefund() {
-    if (!booking || refundMethodId == null || refundAmountValue <= 0) return
+    if (!booking || refundMethodId == null || refundAmountValue <= 0 || !refundWhishReady) return
 
     setBusy(true)
     setRefundError(null)
@@ -276,6 +309,7 @@ export function BookingDrawer({
         amount: refundAmountValue,
         method: refundMethodId,
         reference: refundReference.trim() || null,
+        whishTransactionNo: whishNumberToSend(refundWhishAsked, refundWhishNo),
       })
       notifications.show({
         message: t('booking.drawer.refundRecorded', {
@@ -285,6 +319,8 @@ export function BookingDrawer({
       })
       setRefunding(false)
       setRefundReference('')
+      setRefundWhishNo('')
+      setSisRevision((n) => n + 1)
       onChanged()
       // The position AFTER, from the server — merged over what the drawer had rather than
       // computed from it, so nothing here ever subtracts a refund from a total.
@@ -302,8 +338,9 @@ export function BookingDrawer({
       setReceipt(refreshedReceipt)
       if (refreshedDetail) setDetail(refreshedDetail)
     } catch (err) {
-      // "Amount exceeds the refund due — 20.00 remains." — the procedure's own sentence.
-      setRefundError(getErrorMessage(err))
+      // "Amount exceeds the refund due — 20.00 remains." — the procedure's own sentence; the Whish number's refusals
+      // (script 133) in the page's language.
+      setRefundError(sisSay(getErrorMessage(err), t))
     } finally {
       setBusy(false)
     }
@@ -314,11 +351,12 @@ export function BookingDrawer({
     setRefundAmount(refundDue)
     setRefundError(null)
     setRefundMethodId(null)
+    setRefundWhishNo('')
     setRefunding(true)
   }
 
   async function addPayment() {
-    if (!booking || methodId == null || amountValue <= 0) return
+    if (!booking || methodId == null || amountValue <= 0 || !whishReady) return
 
     setBusy(true)
     setError(null)
@@ -327,6 +365,7 @@ export function BookingDrawer({
         paymentMethodId: methodId,
         amount: amountValue,
         reference: reference.trim() || null,
+        whishTransactionNo: whishNumberToSend(whishAsked, whishNo),
       })
       notifications.show({
         message: t('booking.drawer.paymentAdded', {
@@ -337,15 +376,22 @@ export function BookingDrawer({
       })
       setPaying(false)
       setReference('')
+      setWhishNo('')
+      setSisRevision((n) => n + 1)
       onChanged()
       // Refetch in place rather than closing: taking a deposit and then a balance in one sitting is
       // ordinary, and a drawer that shut after each would make it three clicks longer every time.
-      const refreshed = await bookingsService.getReceipt(booking.bookingId)
+      // The detail too (script 133): the new line's Whish number.
+      const [refreshed, refreshedDetail] = await Promise.all([
+        bookingsService.getReceipt(booking.bookingId),
+        bookingsService.getOne(booking.bookingId).catch(() => null),
+      ])
       setReceipt(refreshed)
+      if (refreshedDetail) setDetail(refreshedDetail)
       setAmount(refreshed.header ? balanceOwed(refreshed.header.status, refreshed.header.balanceDue) : 0)
     } catch (err) {
-      // "Amount exceeds the balance — 45.00 remains."
-      setError(getErrorMessage(err))
+      // "Amount exceeds the balance — 45.00 remains."; the Whish number's refusals (script 133) in the page's language
+      setError(sisSay(getErrorMessage(err), t))
     } finally {
       setBusy(false)
     }
@@ -395,6 +441,14 @@ export function BookingDrawer({
     detail?.payments ?? receipt?.payments ?? []
   ).map((line) => ({ amount: line.amount, isRefund: isRefundLine(line) }))
   const refundDue = refundOutstanding(refundOwed, lines)
+  /* SCRIPT 133: the Whish transaction number, asked for a Whish payment or refund once the server keeps it. */
+  const methodName = (id: number | null) => (id == null ? null : (methods.find((m) => m.paymentMethodId === id)?.name ?? null))
+  const whishAsked = whishNumberAsked(methodName(methodId), detail)
+  const whishReady = whishNumberReady(whishAsked, whishNo)
+  const refundWhishAsked = whishNumberAsked(methodName(refundMethodId), detail)
+  const refundWhishReady = whishNumberReady(refundWhishAsked, refundWhishNo)
+  const whishById = whishNumbersById(detail?.payments)
+
   const canRecordRefund =
     canManage &&
     booking?.status === 'Cancelled' &&
@@ -484,6 +538,15 @@ export function BookingDrawer({
                   {' '}
                   <Badge color={REFUND_COLOR[refundStatus]} variant="light">
                     {refundLabel(refundStatus)}
+                  </Badge>
+                </>
+              )}
+              {/* script 133: SIS refused something, or a payment's answer was lost: the SIS block below says what */}
+              {detail?.sis?.attention && (
+                <>
+                  {' '}
+                  <Badge color="red" variant="light">
+                    {t('sis.booking.attentionBadge')}
                   </Badge>
                 </>
               )}
@@ -636,8 +699,7 @@ export function BookingDrawer({
                   >
                     <span>
                       {refund ? `${t('booking.drawer.refundLine')} · ` : ''}
-                      {payment.methodName}
-                      {payment.reference ? ` · ${payment.reference}` : ''}
+                      {paymentLineText(payment.methodName, whishById.get(payment.paymentId), payment.reference)}
                       <br />
                       <span className="bk-detail-label">
                         {stamp(payment.paidUtc)}
@@ -702,6 +764,8 @@ export function BookingDrawer({
                   />
                 </div>
 
+                {whishAsked && <WhishNumberField id="bk-pay-whish" value={whishNo} onChange={setWhishNo} disabled={busy} />}
+
                 {/* A grid item of its own, not inside a .form-field cell: on a phone it sticks to the
                     drawer's bottom while the payment's fields are filled in (dx-parity.css). */}
                 <div className="form-actions full">
@@ -715,7 +779,7 @@ export function BookingDrawer({
                   <Button
                     onClick={addPayment}
                     loading={busy}
-                    disabled={methodId == null || amountValue <= 0}
+                    disabled={methodId == null || amountValue <= 0 || !whishReady}
                   >
                     {t('common.save')}
                   </Button>
@@ -812,6 +876,14 @@ export function BookingDrawer({
                 })}
               </div>
             )}
+
+            {/* script 133: where the booking stands in SIS (nothing while the database lacks the script) */}
+            <BookingSisBlock
+              key={booking.bookingId}
+              bookingId={booking.bookingId}
+              revision={sisRevision}
+              onAttention={onSisAttention}
+            />
           </>
         )}
       </Drawer>
@@ -944,6 +1016,10 @@ export function BookingDrawer({
               disabled={busy}
             />
           </div>
+
+          {refundWhishAsked && (
+            <WhishNumberField id="bk-refund-whish" value={refundWhishNo} onChange={setRefundWhishNo} disabled={busy} refund />
+          )}
         </div>
 
         <div className="form-actions">
@@ -954,12 +1030,55 @@ export function BookingDrawer({
             color="red"
             onClick={() => void recordRefund()}
             loading={busy}
-            disabled={refundMethodId == null || refundAmountValue <= 0}
+            disabled={refundMethodId == null || refundAmountValue <= 0 || !refundWhishReady}
           >
             {t('booking.drawer.recordRefund')}
           </Button>
         </div>
       </Modal>
     </>
+  )
+}
+
+/**
+ * The Whish transaction number of a Whish payment or refund (script 133): required, read as the server reads it (spaces
+ * out, Arabic digits as 0-9, at most 50, letters, digits and - _ / . only), sent to SIS as the payment's reference.
+ */
+function WhishNumberField({
+  id,
+  value,
+  onChange,
+  disabled,
+  refund = false,
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  disabled: boolean
+  refund?: boolean
+}) {
+  const { t } = useTranslation()
+  const { problem } = normalizeWhishNumber(value)
+  return (
+    <div className="form-field full">
+      <label className="form-label" htmlFor={id}>
+        {t('booking.whish.label')}
+      </label>
+      <TextInput
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        maxLength={WHISH_NUMBER_MAX + 20}
+        disabled={disabled}
+        required
+        dir="ltr"
+        inputMode="text"
+        autoComplete="off"
+        error={problem ? t(`booking.whish.${problem}`) : undefined}
+      />
+      {!problem && (
+        <div className="bk-whish-hint">{t(refund ? 'booking.whish.refundHint' : 'booking.whish.hint')}</div>
+      )}
+    </div>
   )
 }

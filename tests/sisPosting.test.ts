@@ -12,13 +12,10 @@ import {
   shouldPollSis,
   showSisCard,
   sisAction,
-  sisBranchOptions,
   sisConfirmFacts,
   sisLinkProblem,
   sisMessage,
   sisRetryDelayMs,
-  sisMapChanged,
-  sisMapItems,
   sisShownRows,
   sisShownTotal,
   sisStateTone,
@@ -26,7 +23,7 @@ import {
   sisTestTone,
   SIS_POLL_LIMIT,
 } from '../src/pages/payroll/sisPostingRules.ts'
-import type { SisBranchMapRow, SisPostingAttempt, SisRunView } from '../src/types/sis.ts'
+import type { SisPostingAttempt, SisRunView } from '../src/types/sis.ts'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ar from '../src/i18n/ar.json' with { type: 'json' }
 
@@ -129,36 +126,6 @@ test('state and test tags have their colours', () => {
   assert.equal(sisTestTone('ok'), 'good')
   assert.equal(sisTestTone('warn'), 'warn')
   assert.equal(sisTestTone('fail'), 'bad')
-})
-
-const MAP: SisBranchMapRow[] = [
-  { branchId: 1, branchName: 'Hamra HQ', branchIsActive: true, sisBranchId: 3, sisBranchName: 'Hamra' },
-  { branchId: 2, branchName: 'Kiosk', branchIsActive: true, sisBranchId: null, sisBranchName: null },
-]
-
-test('the SIS branch choices are SIS own list plus any saved branch SIS no longer listed', () => {
-  assert.deepEqual(sisBranchOptions(null, [{ id: 3, name: 'Hamra' }, { id: null, name: null }]), [{ value: '3', label: 'Hamra' }])
-  assert.deepEqual(
-    sisBranchOptions([{ id: 4, code: 'VER', name: 'Verdun', isHeadOffice: false }, { id: 9, code: null, name: 'Head office', isHeadOffice: true }], [{ id: 3, name: 'Hamra' }]),
-    [{ value: '4', label: 'Verdun (VER)' }, { value: '9', label: 'Head office' }, { value: '3', label: 'Hamra' }],
-  )
-})
-
-test('the map is sent whole, with the SIS name as SIS shows it, and knows when it changed', () => {
-  assert.equal(sisMapChanged(MAP, {}), false)
-  assert.equal(sisMapChanged(MAP, { 1: '3' }), false)
-  assert.equal(sisMapChanged(MAP, { 2: '4' }), true)
-  assert.equal(sisMapChanged(MAP, { 1: null }), true)
-
-  const loaded = [{ id: 4, code: 'VER', name: 'Verdun', isHeadOffice: false }]
-  assert.deepEqual(sisMapItems(MAP, { 2: '4' }, loaded), [
-    { branchId: 1, sisBranchId: 3, sisBranchName: 'Hamra' },     // untouched: kept as saved
-    { branchId: 2, sisBranchId: 4, sisBranchName: 'Verdun' },
-  ])
-  assert.deepEqual(sisMapItems(MAP, { 1: null }, null), [
-    { branchId: 1, sisBranchId: null, sisBranchName: null },     // cleared: no SIS branch (the default one, if any)
-    { branchId: 2, sisBranchId: null, sisBranchName: null },
-  ])
 })
 
 const money = (v: number) => v.toFixed(2)
@@ -269,7 +236,8 @@ test('the new sentences are in English and Arabic, none empty, with the same fig
     assert.ok(a && a.trim(), `ar ${key}`)
     assert.deepEqual(figures(a!), figures(e!), key)
   }
-  // the Arabic sentence names the page's own Arabic labels: the Retry button and the date option
-  assert.ok(read(ar, 'sis.run.msg.closedDay')!.includes(read(ar, 'sis.run.retry')!))
+  // the Arabic sentence names the page's own Arabic labels: the "Send again" button (script 133) and the date option
+  assert.ok(read(ar, 'sis.run.msg.closedDay')!.includes(read(ar, 'sis.run.sendAgain')!))
+  assert.ok(read(en, 'sis.run.msg.closedDay')!.includes(read(en, 'sis.run.sendAgain')!))
   assert.ok(read(ar, 'sis.run.msg.closedDay')!.includes(read(ar, 'sis.link.dateSendDay')!))
 })
