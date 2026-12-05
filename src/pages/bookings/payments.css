@@ -501,3 +501,8 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Script 133: a sentence about a send to SIS; the Arabic ones put SIS's own words on a line of their own. */
+.sis-said {
+  white-space: pre-line;
+}

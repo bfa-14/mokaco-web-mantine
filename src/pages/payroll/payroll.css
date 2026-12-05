@@ -238,3 +238,71 @@
 .sis-log li {
   margin-bottom: 6px;
 }
+
+/* Script 133: SIS's own words per row (the last attempt, a check), the check's answer. */
+.sis-answers {
+  margin: 8px 0;
+}
+
+.sis-answers-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.sis-answer-list {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sis-answer-list > li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border, #e5e0d8);
+}
+
+.sis-answer-list > li:last-child {
+  border-bottom: 0;
+}
+
+.sis-answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.sis-errors {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.sis-field {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--brand-stone, #f4f1ea);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.sis-check {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #e5e0d8);
+  border-radius: 8px;
+  background: #fbfaf7;
+}
+
+.sis-check--good { border-color: #b9dcc2; }
+.sis-check--bad { border-color: #e6b4ab; }
+.sis-check--warn { border-color: #ecd59a; }
+
+.sis-found {
+  margin-top: 6px;
+}
+
+/* Script 133: an approved run not posted to SIS says so in the runs list. */
+.pr-status-stack { display:inline-flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.pr-chip-sis { background:#f6e0da; color:#9a2a1a; padding:2px 8px; line-height:1.35; }

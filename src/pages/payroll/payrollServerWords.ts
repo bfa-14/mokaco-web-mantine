@@ -241,37 +241,88 @@ export function payslipNotes(notes: string | null | undefined, t: Translate): { 
   return { warning: out.join(' '), info }
 }
 
-/**
- * The SIS card's problems (script 127's planner): "Hamra has no SIS branch. ..." and "3 employees have no branch. ...",
- * alone or joined by a space (a failed attempt's message), and the "link was off" sentences an attempt of the log carries.
- * Null when any part is something else.
- */
 /** The SIS card's own fixed sentences the server also writes into an attempt of the log (script 127), word for word. */
 const SIS_FIXED: Record<string, string> = {
   'Not sent: the SIS link was off when the run was approved. Turn it on, then use "Post to SIS".': 'sis.run.msg.linkOffAtApproval',
   'Not sent: the SIS link is off.': 'sis.run.msg.linkOff',
+  'Not sent to SIS yet.': 'sis.run.msg.notSent',
+  'The last attempt stopped before SIS answered. Retry: it looks in SIS first, so nothing is posted twice.': 'sis.run.msg.stoppedHalfWay',
+  'SIS has no USD currency. Add it in SIS (Currencies).': 'sis.run.problem.noUsd',
+  'USD is inactive in SIS. Activate it in SIS (Currencies).': 'sis.run.problem.usdInactive',
+  'Nothing to post: every branch\'s total is 0 or less.': 'sis.run.problem.nothingAllZero',
+  'Nothing to post: the run has no payslip lines.': 'sis.run.problem.nothingNoLines',
 }
 
+/** "A, B and C" / "A, B and 3 more" (the planner's list of names) in the reader's words; each name isolated. */
+function namesList(list: string, t: Translate): string {
+  const join = t('sis.run.problem.namesJoin')
+  const more = / and (\d+) more$/.exec(list)
+  if (more) {
+    const names = list.slice(0, more.index).split(', ').map(iso).join(join)
+    return t('sis.run.problem.namesMore', { names, count: Number(more[1]) })
+  }
+  const last = list.lastIndexOf(' and ')
+  if (last < 0) return iso(list)
+  const head = list.slice(0, last).split(', ').map(iso).join(join)
+  return t('sis.run.problem.namesLast', { names: head, last: iso(list.slice(last + 5)) })
+}
+
+/** One problem at the start of `rest`: its words and its length; null when it is not one this page knows. */
+function sisProblemAt(rest: string, t: Translate): { said: string; length: number } | null {
+  let m: RegExpExecArray | null
+  // script 133: an HRMS branch with a cost and no SIS branch
+  m = /^Match the branch (.+?) with SIS first\.\s*/.exec(rest)
+  if (m) return { said: t('sis.run.problem.matchFirst', { branch: iso(m[1]) }), length: m[0].length }
+  // script 133: staff with no branch, and no "Employees with no branch go to"
+  m = /^Give a branch to (.+?), or choose where employees with no branch go\.\s*/.exec(rest)
+  if (m) {
+    const who = m[1]
+    const count = /^the (\d+) employees with no branch$/.exec(who)
+    const said = who === 'the employee with no branch'
+      ? t('sis.run.problem.giveBranchCount', { count: 1 })
+      : count
+        ? t('sis.run.problem.giveBranchCount', { count: Number(count[1]) })
+        : t('sis.run.problem.giveBranchNames', { names: namesList(who, t) })
+    return { said, length: m[0].length }
+  }
+  m = /^The SIS branch "(.+?)" \(for (.+?)\) is not one of the SIS user's active branches\. (?:Match|Choose) another on the SIS link page, or give the SIS user that branch\.\s*/.exec(rest)
+  if (m) return { said: t('sis.run.problem.notUsersBranch', { name: iso(m[1]), branches: iso(m[2]) }), length: m[0].length }
+  m = /^SIS has no expense category "(.+?)"\. Add it in SIS \(Expense categories\) or change the category on the SIS link page\.\s*/.exec(rest)
+  if (m) return { said: t('sis.run.problem.noCategory', { name: iso(m[1]) }), length: m[0].length }
+  m = /^The SIS expense category "(.+?)" is inactive\. Make it active in SIS\.\s*/.exec(rest)
+  if (m) return { said: t('sis.run.problem.categoryInactive', { name: iso(m[1]) }), length: m[0].length }
+  m = /^The run has no frozen rate from (\S+) to USD, so its total cannot be given in USD\.\s*/.exec(rest)
+  if (m) return { said: t('sis.run.problem.noRate', { currency: iso(m[1]) }), length: m[0].length }
+  // script 127's sentences (attempts made before 133 still carry them)
+  m = /^(1 employee has|(\d+) employees have) no branch\. Choose a default SIS branch on the SIS link page\.\s*/.exec(rest)
+  if (m) return { said: t('sis.run.problem.noBranch', { count: m[2] ? Number(m[2]) : 1 }), length: m[0].length }
+  m = /^(.+?) has no SIS branch\. Choose one on the SIS link page \(or a default SIS branch\)\.\s*/.exec(rest)
+  if (m) return { said: t('sis.run.problem.noSisBranch', { branch: iso(m[1]) }), length: m[0].length }
+  for (const [text, key] of Object.entries(SIS_FIXED)) {
+    if (rest.startsWith(text)) {
+      const after = rest.slice(text.length)
+      const gap = /^\s*/.exec(after)![0].length
+      if (after === '' || gap > 0) return { said: t(key), length: text.length + gap }
+    }
+  }
+  return null
+}
+
+/**
+ * The SIS card's problems (the planner's sentences: an HRMS branch not matched with SIS, staff with no branch, a SIS
+ * branch the SIS user may not post to, SIS's category and USD, nothing to post), alone or joined by a space (a failed
+ * attempt's message), and the fixed sentences an attempt of the log carries ("the link was off", "not sent yet"). Null
+ * when any part is something else: the caller shows the server's text then.
+ */
 export function sisProblemsText(text: string | null | undefined, t: Translate): string | null {
   if (!text) return null
-  const fixed = SIS_FIXED[text.trim()]
-  if (fixed) return t(fixed)
   const out: string[] = []
   let rest = text.trim()
   while (rest !== '') {
-    let m = /^(1 employee has|(\d+) employees have) no branch\. Choose a default SIS branch on the SIS link page\.\s*/.exec(rest)
-    if (m) {
-      out.push(t('sis.run.problem.noBranch', { count: m[2] ? Number(m[2]) : 1 }))
-      rest = rest.slice(m[0].length)
-      continue
-    }
-    m = /^(.+?) has no SIS branch\. Choose one on the SIS link page \(or a default SIS branch\)\.\s*/.exec(rest)
-    if (m) {
-      out.push(t('sis.run.problem.noSisBranch', { branch: iso(m[1]) }))
-      rest = rest.slice(m[0].length)
-      continue
-    }
-    return null
+    const part = sisProblemAt(rest, t)
+    if (!part) return null
+    out.push(part.said)
+    rest = rest.slice(part.length)
   }
   return out.length > 0 ? out.join(' ') : null
 }

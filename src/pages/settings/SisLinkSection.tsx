@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Loader, PasswordInput, SegmentedControl, Select, Switch, TextInput } from '@mantine/core'
+import { Button, Loader, PasswordInput, SegmentedControl, Switch, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { getErrorMessage } from '../../api/errorMessage'
 import { Modal } from '../../components/dialogs'
 import { sisLinkService } from '../../services/sisService'
-import type { SisBranch, SisDateRule, SisLinkView, SisPaymentType, SisTestResult } from '../../types/sis'
+import type { SisDateRule, SisLinkView, SisPaymentType, SisTestResult } from '../../types/sis'
 import { stamp } from '../bookings/bookingShared'
-import { sisBranchOptions, sisLinkProblem, sisMapChanged, sisMapItems, sisTestResetKey, sisTestTone } from '../payroll/sisPostingRules'
+import { sisLinkProblem, sisTestResetKey, sisTestTone } from '../payroll/sisPostingRules'
+import { sisSay } from '../payroll/sisServerWords'
 import { SettingRow, SettingRows, SettingsCard } from './SettingsCard'
+import { SisBookingsCard } from './SisBookingsCard'
+import { SisBranchesCard } from './SisBranchesCard'
+import { SisLastSendsCard, SisNotPostedCard } from './SisSendsCards'
 import '../bookings/payments.css'
 
 /** The form of the link's settings, as typed (strings: kept raw until saved). */
@@ -19,7 +23,6 @@ interface LinkForm {
   categoryName: string
   paymentType: SisPaymentType
   dateRule: SisDateRule
-  defaultSisBranchId: string | null
   databaseKey: string
 }
 
@@ -31,26 +34,31 @@ function formOf(view: SisLinkView): LinkForm {
     categoryName: view.categoryName,
     paymentType: view.paymentType,
     dateRule: view.dateRule,
-    defaultSisBranchId: view.defaultSisBranchId == null ? null : String(view.defaultSisBranchId),
     databaseKey: view.databaseKey ?? '',
   }
 }
 
 /**
- * SETTINGS > SIS LINK (permission SIS_LINK_ADMIN; API script 127) - each approved payroll run posted to the SIS expenses.
+ * SETTINGS > SIS LINK (permission SIS_LINK_ADMIN; API scripts 127 and 133) - each approved payroll run posted to the SIS
+ * expenses.
  *
- * Four cards: the link itself (on/off, where SIS is, the company, the category, how it is paid, which day it is dated,
- * a default SIS branch), the SIS user (typed once, stored encrypted, never shown again), which SIS branch each HRMS
- * branch is posted to, and "Test connection" (signs in, reads SIS's lists, has SIS check a 1.00 USD sample; nothing is
- * saved in SIS). Nothing here changes anything in SIS.
+ * The cards: "Not posted to SIS" (script 133: the approved runs and bookings not posted, each linking to its page), the
+ * link itself (on/off, where SIS is, the company, the category, how it is paid, which day it is dated), the SIS user
+ * (typed once, stored encrypted, never shown again), the branches (script 133: each HRMS branch beside the SIS branch it
+ * is matched with, "Employees with no branch go to", "Bring the branches from SIS"), the bookings (script 133, part E:
+ * "Send bookings to SIS", "Bookings belong to", each room's branch, the SIS names of the payment methods), "Test
+ * connection" (signs in, reads
+ * SIS's lists, has SIS check a 1.00 USD sample; nothing is saved in SIS) and "Last sends" (script 133: every send to SIS,
+ * checks included). Nothing here changes anything in SIS but the HRMS branches "Bring" creates in HRMS.
  */
 export function SisLinkSection({ refreshKey }: { refreshKey: number }) {
   const [view, setView] = useState<SisLinkView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [changes, setChanges] = useState(0)
   const reload = useCallback(() => setChanges((n) => n + 1), [])
-  /** SIS's branches, once loaded from SIS (by "Load SIS branches" or a connection test). */
-  const [sisBranches, setSisBranches] = useState<SisBranch[] | null>(null)
+  /** A connection test sends a sample check to SIS: the send list reads again after one. */
+  const [tests, setTests] = useState(0)
+  const tested = useCallback(() => setTests((n) => n + 1), [])
 
   useEffect(() => {
     let stale = false
@@ -91,24 +99,24 @@ export function SisLinkSection({ refreshKey }: { refreshKey: number }) {
           {error}
         </div>
       )}
+      {/* script 133: what is not posted to SIS, first - each item links to its page */}
+      <SisNotPostedCard refreshKey={changes + refreshKey} />
       {/* each form re-mounts with what the server holds once its own part changed there (not when another card saves) */}
-      <LinkCard key={`link-${view.modifiedAtUtc ?? ''}`} view={view} sisBranches={sisBranches} onSaved={reload} />
+      <LinkCard key={`link-${view.modifiedAtUtc ?? ''}`} view={view} onSaved={reload} />
       <UserCard view={view} onChanged={reload} />
-      <BranchMapCard
-        key={`map-${view.branches.map((b) => `${b.branchId}:${b.sisBranchId ?? ''}`).join(',')}`}
-        view={view}
-        sisBranches={sisBranches}
-        onLoaded={setSisBranches}
-        onSaved={reload}
-      />
+      {/* script 133: re-mounted when the SIS user changes (SIS's branches as the new user sees them) */}
+      <SisBranchesCard key={`branches-${view.credentialsAtUtc ?? ''}-${view.modifiedAtUtc ?? ''}`} onChanged={reload} />
+      {/* script 133, part E: bookings to SIS - read again when the branches above are saved (its own changes are kept) */}
+      <SisBookingsCard refreshKey={changes + refreshKey} onChanged={reload} />
       {/* a saved change of the link or the SIS user makes the last test's result stale: it starts again empty */}
-      <TestCard key={`test-${sisTestResetKey(view)}`} onBranches={setSisBranches} />
+      <TestCard key={`test-${sisTestResetKey(view)}`} onTested={tested} />
+      <SisLastSendsCard refreshKey={changes + refreshKey + tests} />
     </div>
   )
 }
 
 /** The link itself: everything but the SIS user. */
-function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranches: SisBranch[] | null; onSaved: () => void }) {
+function LinkCard({ view, onSaved }: { view: SisLinkView; onSaved: () => void }) {
   const { t } = useTranslation()
   const [form, setForm] = useState<LinkForm>(() => formOf(view))
   const [busy, setBusy] = useState(false)
@@ -121,14 +129,10 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
     setForm((current) => ({ ...current, [field]: value }))
   }
 
-  const options = sisBranchOptions(sisBranches, [{ id: view.defaultSisBranchId, name: view.defaultSisBranchName }])
-
   async function save() {
     setBusy(true)
     setError(null)
     try {
-      const defaultId = form.defaultSisBranchId ? Number(form.defaultSisBranchId) : null
-      const defaultName = defaultId == null ? null : options.find((o) => o.value === form.defaultSisBranchId)?.label ?? view.defaultSisBranchName
       const answer = await sisLinkService.save({
         enabled: form.enabled,
         baseUrl: form.baseUrl.trim() || null,
@@ -136,8 +140,9 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
         categoryName: form.categoryName.trim(),
         paymentType: form.paymentType,
         dateRule: form.dateRule,
-        defaultSisBranchId: defaultId,
-        defaultSisBranchName: defaultName,
+        // script 133: ignored by the server ("Employees with no branch go to" is saved on the Branches card); sent as held
+        defaultSisBranchId: view.defaultSisBranchId,
+        defaultSisBranchName: view.defaultSisBranchName,
         databaseKey: form.databaseKey.trim() || null,
       })
       notifications.show({ message: answer.message, color: 'green' })
@@ -250,22 +255,6 @@ function LinkCard({ view, sisBranches, onSaved }: { view: SisLinkView; sisBranch
                 { value: 'PeriodEnd', label: t('sis.link.datePeriodEnd') },
                 { value: 'SendDay', label: t('sis.link.dateSendDay') },
               ]}
-            />
-          }
-        />
-        <SettingRow
-          label={t('sis.link.defaultBranch')}
-          hint={sisBranches ? t('sis.link.defaultBranchHint') : t('sis.link.loadBranchesFirst')}
-          control={
-            <Select
-              data={options}
-              value={form.defaultSisBranchId}
-              onChange={(value) => setForm((current) => ({ ...current, defaultSisBranchId: value }))}
-              placeholder={t('sis.link.noDefault')}
-              clearable
-              searchable
-              w={300}
-              aria-label={t('sis.link.defaultBranch')}
             />
           }
         />
@@ -398,106 +387,8 @@ function UserCard({ view, onChanged }: { view: SisLinkView; onChanged: () => voi
   )
 }
 
-/** Which SIS branch each HRMS branch is posted to. */
-function BranchMapCard({
-  view,
-  sisBranches,
-  onLoaded,
-  onSaved,
-}: {
-  view: SisLinkView
-  sisBranches: SisBranch[] | null
-  onLoaded: (branches: SisBranch[]) => void
-  onSaved: () => void
-}) {
-  const { t } = useTranslation()
-  const [chosen, setChosen] = useState<Record<number, string | null>>({})
-  const [busy, setBusy] = useState<'load' | 'save' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const options = sisBranchOptions(
-    sisBranches,
-    view.branches.map((b) => ({ id: b.sisBranchId, name: b.sisBranchName })),
-  )
-  const changed = sisMapChanged(view.branches, chosen)
-
-  async function load() {
-    setBusy('load')
-    setError(null)
-    try {
-      const answer = await sisLinkService.sisBranches()
-      onLoaded(answer.branches)
-      notifications.show({ message: t('sis.map.loaded', { count: answer.branches.length }), color: 'green' })
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function save() {
-    setBusy('save')
-    setError(null)
-    try {
-      const answer = await sisLinkService.saveBranches(sisMapItems(view.branches, chosen, sisBranches))
-      notifications.show({ message: answer.message, color: 'green' })
-      onSaved()
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  return (
-    <SettingsCard
-      title={t('sis.map.title')}
-      description={t('sis.map.description')}
-      headExtra={
-        <Button variant="light" size="xs" onClick={() => void load()} loading={busy === 'load'}>
-          {t('sis.map.load')}
-        </Button>
-      }
-    >
-      <SettingRows>
-        {view.branches.map((branch) => {
-          const value = branch.branchId in chosen ? chosen[branch.branchId] : branch.sisBranchId == null ? null : String(branch.sisBranchId)
-          return (
-            <SettingRow
-              key={branch.branchId}
-              label={branch.branchIsActive ? branch.branchName : t('sis.map.inactive', { name: branch.branchName })}
-              control={
-                <Select
-                  data={options}
-                  value={value}
-                  onChange={(next) => setChosen((current) => ({ ...current, [branch.branchId]: next }))}
-                  placeholder={view.defaultSisBranchName ? t('sis.map.toDefault', { name: view.defaultSisBranchName }) : t('sis.map.none')}
-                  clearable
-                  searchable
-                  w={300}
-                  aria-label={branch.branchName}
-                />
-              }
-            />
-          )
-        })}
-      </SettingRows>
-      {error && (
-        <div className="alert alert--error gw-check" role="alert" dir="auto">
-          {error}
-        </div>
-      )}
-      <div className="gw-buttons">
-        <Button onClick={() => void save()} loading={busy === 'save'} disabled={!changed || busy != null}>
-          {t('sis.map.save')}
-        </Button>
-      </div>
-    </SettingsCard>
-  )
-}
-
 /** Sign in, read SIS's lists, have SIS check a sample: what works and what does not, step by step. */
-function TestCard({ onBranches }: { onBranches: (branches: SisBranch[]) => void }) {
+function TestCard({ onTested }: { onTested: () => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<SisTestResult | null>(null)
@@ -509,11 +400,11 @@ function TestCard({ onBranches }: { onBranches: (branches: SisBranch[]) => void 
     try {
       const answer = await sisLinkService.test()
       setResult(answer)
-      if (answer.sisBranches.length > 0) onBranches(answer.sisBranches)
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setBusy(false)
+      onTested()
     }
   }
 
@@ -539,8 +430,9 @@ function TestCard({ onBranches }: { onBranches: (branches: SisBranch[]) => void 
             {result.steps.map((step, index) => (
               <li key={`${step.step}-${index}`}>
                 <span className={`pay-tag pay-tag--${sisTestTone(step.outcome)}`}>{t(`sis.test.outcome.${step.outcome}`)}</span>{' '}
-                {/* the server's English sentence: its own direction, so its punctuation stays in place on an Arabic page */}
-                <span dir="auto">{step.message}</span>
+                {/* the server's sentence (in the page's words when known): its own direction, so its punctuation stays in
+                    place on an Arabic page */}
+                <span dir="auto">{sisSay(step.message, t)}</span>
               </li>
             ))}
           </ul>

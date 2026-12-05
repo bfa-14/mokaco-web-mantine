@@ -1,0 +1,198 @@
+/* Script 133, part E: the booking's SIS state at the foot of the booking drawer, and the Whish number of a payment.
+   The classes shared with the payroll SIS card (sis-errors, sis-field, sis-check, sis-problems, sis-note) are given here
+   too, scoped to the block, so the drawer does not depend on the payroll pages' stylesheet being loaded. */
+
+.bk-sis {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #e5e0d8);
+}
+
+.bk-sis-title {
+  margin-top: 0;
+}
+
+.bk-sis-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.bk-sis-number {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bk-sis-message {
+  margin-top: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.bk-sis-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.bk-sis-facts dt {
+  color: #6f6b62;
+}
+
+.bk-sis-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.bk-sis-warn {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.bk-sis-note {
+  margin-top: 6px;
+}
+
+.bk-sis-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.bk-sis-sub {
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bk-sis-payments {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bk-sis-payments > li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border, #e5e0d8);
+}
+
+.bk-sis-payments > li:last-child {
+  border-bottom: 0;
+}
+
+.bk-sis-pay-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.bk-sis-amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bk-sis-notes {
+  margin: 10px 0 0;
+  padding-inline-start: 18px;
+  font-size: 12.5px;
+  color: #6f6b62;
+}
+
+.bk-sis-list {
+  font-size: 13px;
+}
+
+.bk-sis-alert {
+  margin-top: 10px;
+}
+
+.bk-sis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bk-sis-sends {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.bk-sis-sends ul {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}
+
+.bk-sis-sends li {
+  margin-bottom: 6px;
+}
+
+.bk-sis-row {
+  margin-bottom: 6px;
+}
+
+.bk-sis .link-button {
+  font-size: 13px;
+}
+
+.bk-sis .sis-problems,
+.bk-sis-ask .sis-problems {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+}
+
+.bk-sis .sis-errors {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.bk-sis .sis-field {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--brand-stone, #f4f1ea);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.bk-sis .sis-check {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #e5e0d8);
+  border-radius: 8px;
+  background: #fbfaf7;
+}
+
+.bk-sis .sis-check--good { border-color: #b9dcc2; }
+.bk-sis .sis-check--bad { border-color: #e6b4ab; }
+.bk-sis .sis-check--warn { border-color: #ecd59a; }
+
+.bk-sis .sis-note,
+.bk-sis-ask .sis-note {
+  margin: 8px 0 4px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #6f6b62;
+}
+
+/* The Whish transaction number under the payment form and in the refund dialog. */
+.bk-whish-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #6f6b62;
+}
+
+.bk-whish-hint--bad {
+  color: #b91c1c;
+}

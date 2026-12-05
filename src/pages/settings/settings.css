@@ -285,3 +285,88 @@
 .sis-steps li {
   margin-bottom: 6px;
 }
+
+/* Settings > SIS link, script 133: "Not posted to SIS", "Last sends", the branches matched with SIS. */
+.sis-summary-line {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.sis-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.sis-note {
+  margin: 8px 0 4px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+
+.sis-side {
+  margin-top: 14px;
+}
+
+.sis-side-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.sis-side-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.sis-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.sis-facts dt {
+  color: var(--ink-muted);
+}
+
+.sis-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sis-json-title {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sis-json {
+  max-height: 260px;
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: #f7f5f0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
+
+/* Settings > SIS link > Bookings (script 133, part E). */
+.sis-bookings-sub {
+  margin-top: 16px;
+}
+
+.sis-bookings-notes {
+  margin-top: 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}

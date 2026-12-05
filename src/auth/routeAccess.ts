@@ -40,6 +40,8 @@ export const PERMISSION = {
   BOOKING_PAYMENTS: 'BOOKING_PAYMENTS',
   BOOKING_PAYMENTS_MANAGE: 'BOOKING_PAYMENTS_MANAGE',
   GATEWAY_ADMIN: 'GATEWAY_ADMIN',
+  /* Script 132: what guests answered to "How was your visit?" on the QR card at their table. Read only. */
+  FEEDBACK_VIEW: 'FEEDBACK_VIEW',
   /* Script 112: one's own branch's weekly shifts, read-only (My branch's shifts). */
   SHIFTS_VIEW_BRANCH: 'SHIFTS_VIEW_BRANCH',
   /* Script 115: the drink recipes (confidential): read them, and upload or replace the recipe book. */
@@ -233,6 +235,8 @@ export const ROUTE_ACCESS: RouteRule[] = [
   // Settings, which gates itself (see below).
   { path: '/bookings/payments', anyOf: [PERMISSION.BOOKING_PAYMENTS] },
   { path: '/bookings/gateway-test', anyOf: [PERMISSION.GATEWAY_ADMIN] },
+  // Script 132: the table feedback, read through GET /api/feedback under [HasPermission("FEEDBACK_VIEW")].
+  { path: '/bookings/feedback', anyOf: [PERMISSION.FEEDBACK_VIEW] },
 
   // ── Security ──────────────────────────────────────────────────────────────────────────────────
   { path: '/security/users', anyOf: [PERMISSION.USER_MANAGE] },

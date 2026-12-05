@@ -14,6 +14,7 @@ import type { ColumnFiltersState, SortingState } from '@tanstack/react-table'
 import { Badge, Group, Loader, Pagination, Select, Switch, Table, TextInput } from '@mantine/core'
 import { IconSearch } from '@tabler/icons-react'
 import { useAuth } from '../../auth/useAuth'
+import { PERMISSION } from '../../auth/routeAccess'
 import { getErrorMessage } from '../../api/errorMessage'
 import { DateRangeField } from '../../components/DateRangeField'
 import { useDateRangeParams } from '../../components/useDateRangeParams'
@@ -21,6 +22,7 @@ import { PageHelp } from '../../components/PageHelp'
 import { gridFilterFn, GridFilterRow, optionsFrom } from '../../components/grid/GridFilterRow'
 import { GridHeaderContent } from '../../components/grid/GridHeaderFilter'
 import { bookingsService, roomsService } from '../../services/bookingService'
+import { sisSendsService } from '../../services/sisService'
 import type { BookingRow, Room } from '../../types/booking'
 import {
   addDays,
@@ -45,6 +47,9 @@ import {
 import { BookingDrawer } from './BookingDrawer'
 import { balanceOwed } from './bookingMoney'
 import { useBookingChanged } from '../../live/bookingLive'
+import { sisBookingTone } from '../payroll/sisSendRules'
+import { sisSay } from '../payroll/sisServerWords'
+import { bookingParam, bookingSisNotDone } from './bookingSisRules'
 import './bookings.css'
 
 /**
@@ -64,11 +69,19 @@ const columnHelper = createColumnHelper<BookingRow>()
 
 const PAGE_SIZES = ['25', '50', '100']
 
+/** The badge colour of a booking not done in SIS (script 133), from its tone. */
+const SIS_BADGE: Record<string, string> = { bad: 'red', warn: 'orange', good: 'green', plain: 'gray' }
+
 export default function BookingsListPage() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
   const canView = hasPermission(PERMISSIONS.view)
   const canManage = hasPermission(PERMISSIONS.manage)
+  /* SCRIPT 133, PART E: a booking whose send to SIS is not done (waiting, refused, SIS without bookings yet...) says so
+     beside its status. The range does not carry it; Settings > SIS link's summary does, and reading it needs
+     SIS_LINK_ADMIN (the Owner and the Admin hold every code). Advisory: a failed read marks nothing. */
+  const canSis = hasPermission(PERMISSION.SIS_LINK_ADMIN)
+  const [sisNotDone, setSisNotDone] = useState<Map<number, { state: string; message: string | null }>>(() => new Map())
 
   /* A fortnight around today, so the page opens on something rather than on an empty range. */
   /* The period lives in the URL (?from=&to=): it survives a reload and travels in a link. The fortnight is the default. */
@@ -135,9 +148,28 @@ export default function BookingsListPage() {
     void load()
   }, [canView, load])
 
+  const [sisReads, setSisReads] = useState(0)
+  useEffect(() => {
+    if (!canView || !canSis) return
+    let cancelled = false
+    sisSendsService
+      .summary()
+      .then((summary) => {
+        if (!cancelled) setSisNotDone(bookingSisNotDone(summary))
+      })
+      .catch(() => {
+        if (!cancelled) setSisNotDone(new Map())
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [canView, canSis, sisReads, rows])
+
   /* LIVE: any booking change on /hubs/booking re-reads the range on screen. The message is only the
      trigger — what the table shows still comes from the same GET, with the same filters. */
   useBookingChanged(() => void load(), canView)
+  // the drawer's own SIS sends change no booking: its close reads the summary again
+  const readSis = useCallback(() => setSisReads((n) => n + 1), [])
 
   /**
    * ?date=yyyy-MM-dd&open=<bookingId> — how the "new booking from the website" toast lands here.
@@ -148,6 +180,44 @@ export default function BookingsListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const openId = Number(searchParams.get('open')) || null
   const openDate = searchParams.get('date')
+
+  /* ?booking=<id> — how Settings > SIS link ("Not posted to SIS", "Last sends") links one booking (script 133). The link
+     does not know the booking's day: it is read once, and the link becomes ?date=&open= above. */
+  const linkedBooking = bookingParam(searchParams.get('booking'))
+  useEffect(() => {
+    if (!linkedBooking || !canView) return
+    let cancelled = false
+    bookingsService
+      .getOne(linkedBooking)
+      .then((found) => {
+        if (cancelled) return
+        setSearchParams(
+          (current) => {
+            const next = new URLSearchParams(current)
+            next.delete('booking')
+            next.set('date', found.bookDate.slice(0, 10))
+            next.set('open', String(found.bookingId))
+            return next
+          },
+          { replace: true },
+        )
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setError(getErrorMessage(err))
+        setSearchParams(
+          (current) => {
+            const next = new URLSearchParams(current)
+            next.delete('booking')
+            return next
+          },
+          { replace: true },
+        )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [linkedBooking, canView, setSearchParams])
 
   useEffect(() => {
     if (!openId || !openDate || !/^\d{4}-\d{2}-\d{2}$/.test(openDate)) return
@@ -242,19 +312,36 @@ export default function BookingsListPage() {
         header: t('booking.fields.status'),
         /* A cancelled booking that owes money back wears a second badge — red until the refund
            has been handed over — so the list is where somebody finds the ones still to settle. */
-        cell: (info) => (
-          <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
-            <Badge color={statusColor(info.row.original)} variant="light">
-              {statusText(info.row.original)}
-            </Badge>
-            {hasRefund(info.row.original) && (
-              <Badge color={REFUND_COLOR[refundStatusOf(info.row.original)]} variant="light">
-                {refundLabel(refundStatusOf(info.row.original))}
+        cell: (info) => {
+          const sis = sisNotDone.get(info.row.original.bookingId)
+          return (
+            <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+              <Badge color={statusColor(info.row.original)} variant="light">
+                {statusText(info.row.original)}
               </Badge>
-            )}
-          </span>
-        ),
+              {hasRefund(info.row.original) && (
+                <Badge color={REFUND_COLOR[refundStatusOf(info.row.original)]} variant="light">
+                  {refundLabel(refundStatusOf(info.row.original))}
+                </Badge>
+              )}
+              {/* script 133: not done in SIS (the drawer's SIS block says why) */}
+              {sis && (
+                <Badge
+                  color={SIS_BADGE[sisBookingTone(sis.state)]}
+                  variant="outline"
+                  tt="none"
+                  style={{ maxWidth: 'none' }}
+                  title={sis.message ? sisSay(sis.message, t) : t('sis.booking.listHint')}
+                >
+                  {t('sis.booking.listBadge', { state: t(`sis.bookingState.${sis.state}`, { defaultValue: sis.state }) })}
+                </Badge>
+              )}
+            </span>
+          )
+        },
         meta: {
+          // the status only (the SIS badge stays out): the Status select matches this text exactly, so a confirmed
+          // booking with a SIS badge must still read "Confirmed" here
           filterText: (_v, row) =>
             hasRefund(row)
               ? `${statusText(row)} ${refundLabel(refundStatusOf(row))}`
@@ -273,7 +360,7 @@ export default function BookingsListPage() {
       }),
     ],
     // The rows feed the two option lists only; the column shapes do not depend on the data.
-    [t, shownRows],
+    [t, shownRows, sisNotDone],
   )
 
   const table = useReactTable({
@@ -510,7 +597,10 @@ export default function BookingsListPage() {
         booking={selected}
         block={null}
         opened={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => {
+          setDrawerOpen(false)
+          if (canSis) readSis()
+        }}
         onChanged={load}
         canManage={canManage}
       />

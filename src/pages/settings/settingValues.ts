@@ -39,11 +39,29 @@ const SETTING_REFUSALS: Record<string, string> = {
   'The time must be HH:mm, for example 04:00.': 'punchAutoBefore',
   'The number of hours must be a whole number from 1 to 12.': 'punchLongDayHours',
   'The number of minutes must be a whole number from 0 to 60 (0 counts every press).': 'punchRepeatMinutes',
+  'This value is too long: a setting holds at most 200 characters.': 'tooLong',
 }
+
+/**
+ * core.SETTING holds 200 characters a value, and SQL Server cut a longer one without a word (a list of FeedbackEmailTo
+ * addresses lost the end of its last one): the API refuses more, and a longer draft is said on its row and not saved.
+ */
+export const MAX_SETTING_LENGTH = 200
+
+/**
+ * Script 132: FeedbackEmailTo's refusal names the entry it could not read, so it is matched by its shape, not looked up.
+ * The entry is put back into the reader's sentence isolated, so an address keeps its own direction in Arabic.
+ */
+const FEEDBACK_EMAIL_REFUSAL =
+  /^"(.*)" is not an e-mail address\. Write one or more addresses, separated by ; or , \(empty means the feedback is kept in HRMS only\)\.$/s
 
 export function settingRefusalWords(text: string, t: (key: string) => string): string {
   const key = SETTING_REFUSALS[text.trim()]
-  return key ? t(`settings.server.${key}`) : `⁨${text}⁩`
+  if (key) return t(`settings.server.${key}`)
+  const address = FEEDBACK_EMAIL_REFUSAL.exec(text.trim())
+  // i18next leaves a {{blank}} it was given no value for as it is, so the entry is filled in here, the same way for any t.
+  if (address) return t('settings.server.feedbackEmailTo').replace('{{address}}', `⁨${address[1]}⁩`)
+  return `⁨${text}⁩`
 }
 
 /** A PunchAutoFrom value as the server reads it: 'yyyy-MM-dd', or '' (off) for anything else. */
