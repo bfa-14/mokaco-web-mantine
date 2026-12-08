@@ -38,7 +38,8 @@ import type {
   UnrosteredDay,
 } from '../../types/attendance'
 import type { Branch, EmployeeListItem } from '../../types/hr'
-import { withoutExempt } from '../hr/exemptRules'
+import { peopleIn } from '../../hr/listPeople'
+import { useSettings } from '../../settings/useSettings'
 import { AnomalyIcon, DayFractionBar, StatusBadge } from './attendanceShared'
 import { PunchesGrid } from './PunchesGrid'
 import { NotOnRosterPanel } from './NotOnRosterPanel'
@@ -1517,6 +1518,8 @@ function DaySelector({
 
 export default function DailyAttendancePage() {
   const { t } = useTranslation()
+  // Script 134: whether people who have left, or the owner, are listed again (Settings > Preferences).
+  const { listRules } = useSettings()
   const { hasPermission } = useAuth()
   const canManage = hasPermission(PERMISSIONS.manage)
   // HR only. Both edit paths — the correction and the manual override — change what somebody is
@@ -1598,7 +1601,14 @@ export default function DailyAttendancePage() {
       A day of TODAY that is still being worked is not one of them (see dayProgress.ts). */
   const anomalyCount = rows.filter((row) => isOpenAnomaly(row, companyDay)).length
   const inProgressCount = rows.filter((row) => dayProgress(row, companyDay) !== null).length
-  const [employees, setEmployees] = useState<EmployeeListItem[]>([])
+  const [allEmployees, setEmployees] = useState<EmployeeListItem[]>([])
+  /* Script 124 / 134: the filters and the manual form offer the people employed on a day of the range, never somebody
+     set to "No salary, attendance or roster" (unless the settings show them again); the person a link opened and
+     anybody with a day listed stay, so their days keep their names. */
+  const employees = useMemo(
+    () => peopleIn(allEmployees, listRules, from, to, { keep: [employeeId, ...rows.map((r) => r.employeeId)] }),
+    [allEmployees, listRules, from, to, employeeId, rows],
+  )
   const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -1776,8 +1786,8 @@ export default function DailyAttendancePage() {
         ])
         if (!cancelled) {
           setRows(records)
-          // Script 124: somebody set to "No salary, attendance or roster" has no attendance: not in the filters or the manual form.
-          setEmployees(withoutExempt(employeeList))
+          // Scripts 124 / 134: who the filters and the manual form offer is decided by `employees` above.
+          setEmployees(employeeList)
           setBranches(branchList)
           setError(null)
         }

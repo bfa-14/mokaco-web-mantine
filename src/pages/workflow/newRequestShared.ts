@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/useAuth'
+import { useSettings } from '../../settings/useSettings'
+import { peopleNow } from '../../hr/listPeople'
+import { companyToday } from '../attendance/dayProgress'
 import { chainsService, meService } from '../../services/workflowService'
 import { employeesService } from '../../services/hrService'
 import type { EmployeeListItem } from '../../types/hr'
@@ -146,15 +149,24 @@ function typeFromUrl(): string | null {
 
 export function useRaiseContext(): RaiseContext {
   const { hasPermission } = useAuth()
+  const { listRules } = useSettings()
   const canRaiseOthers = hasPermission(WF.raiseOthers)
 
   const [types, setTypes] = useState<RaisableRequestType[]>([])
   const [chains, setChains] = useState<Record<string, ActiveDefinitionStep[]>>({})
   const [type, setType] = useState<string | null>(null)
   const [me, setMe] = useState<MyEmployee | null>(null)
-  const [employees, setEmployees] = useState<EmployeeListItem[]>([])
+  const [allEmployees, setEmployees] = useState<EmployeeListItem[]>([])
   const [employeeId, setEmployeeId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
+
+  /* Script 134: "raise for somebody else" offers the people still here today, never somebody set to "No salary,
+     attendance or roster" - unless the settings show them again. A separation is also raised for somebody whose last day
+     has passed (their settlement), so it lists leavers. The caller and the person chosen always stay. */
+  const employees = useMemo(() => {
+    const rules = type === 'SEPARATION' ? { ...listRules, showLeavers: true } : listRules
+    return peopleNow(allEmployees, rules, companyToday(), { keep: [me?.employeeId, employeeId] })
+  }, [allEmployees, listRules, type, me, employeeId])
 
   useEffect(() => {
     let cancelled = false

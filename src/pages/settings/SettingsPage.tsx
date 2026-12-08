@@ -16,6 +16,8 @@ import {
   MACHINE_PULL_KEYS,
   PUNCH_DIRECTION_KEYS,
   SHOW_PAGE_HELP_KEY,
+  LISTS_SHOW_LEAVERS_KEY,
+  LISTS_SHOW_EXEMPT_KEY,
   SYSTEM_RESET_PERMISSION,
   TEST_MAIL_RECIPIENTS_KEY,
   type Setting,
@@ -34,6 +36,9 @@ import { SisLinkSection } from './SisLinkSection'
 import { punchAutoFromOf, settingRefusalWords } from './settingValues'
 import { ACCESS_MANAGE_PERMISSION } from '../../types/access'
 import './settings.css'
+
+/** The settings GET /api/settings/ui gives every page: saving one refreshes them at once. */
+const UI_KEYS = new Set([SHOW_PAGE_HELP_KEY, LISTS_SHOW_LEAVERS_KEY, LISTS_SHOW_EXEMPT_KEY])
 
 /** Only SETTING_MANAGE may read the full list or write any of it — these values decide what people are paid. */
 const SETTING_MANAGE = 'SETTING_MANAGE'
@@ -181,8 +186,8 @@ export default function SettingsPage() {
         autoClose: follows ? 8000 : 2500,
       })
 
-      // The help flag changes every other page in the app, so push it out at once.
-      if (setting.settingKey === SHOW_PAGE_HELP_KEY) {
+      // The help flag and the two list settings (script 134) change every other page in the app, so push them out at once.
+      if (UI_KEYS.has(setting.settingKey)) {
         await refreshUiSettings()
       }
 

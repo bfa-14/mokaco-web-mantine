@@ -4,6 +4,15 @@ import { SettingsContext } from './settingsContext'
 import type { SettingsContextValue } from './settingsContext'
 import { useAuth } from '../auth/useAuth'
 import { settingsService } from '../services/settingsService'
+import type { ListRules } from '../hr/listPeople'
+import type { UiSettings } from '../types/settings'
+
+/** Script 134: the list settings of an answer; anything missing (an API before the script) leaves people out. */
+const NO_EXTRAS: ListRules = { showLeavers: false, showExempt: false }
+
+function listRulesOf(ui: UiSettings): ListRules {
+  return { showLeavers: ui.listsShowLeavers === true, showExempt: ui.listsShowExempt === true }
+}
 
 /**
  * Loads the UI-affecting settings once the user is signed in, and hands them to the whole app.
@@ -17,6 +26,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   // Default TRUE: if the call fails, or has not returned yet, the help SHOWS. See the note on
   // SettingsContextValue.showPageHelp — this fails open on purpose.
   const [showPageHelp, setShowPageHelp] = useState(true)
+  const [listRules, setListRules] = useState<ListRules>(NO_EXTRAS)
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -26,10 +36,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     async function loadUiSettings() {
       try {
         const ui = await settingsService.getUi()
-        if (!cancelled) setShowPageHelp(ui.showPageHelp)
+        if (!cancelled) {
+          setShowPageHelp(ui.showPageHelp)
+          setListRules(listRulesOf(ui))
+        }
       } catch {
         // A settings outage must not blank the app. Leave the help on and carry on.
-        if (!cancelled) setShowPageHelp(true)
+        if (!cancelled) {
+          setShowPageHelp(true)
+          setListRules(NO_EXTRAS)
+        }
       }
     }
 
@@ -46,14 +62,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     try {
       const ui = await settingsService.getUi()
       setShowPageHelp(ui.showPageHelp)
+      setListRules(listRulesOf(ui))
     } catch {
       setShowPageHelp(true)
+      setListRules(NO_EXTRAS)
     }
   }, [isAuthenticated])
 
   const value = useMemo<SettingsContextValue>(
-    () => ({ showPageHelp, refresh }),
-    [showPageHelp, refresh],
+    () => ({ showPageHelp, listRules, refresh }),
+    [showPageHelp, listRules, refresh],
   )
 
   return (

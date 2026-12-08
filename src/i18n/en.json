@@ -4033,6 +4033,10 @@
       "noDate": "No date (off)",
       "punchAutoFollows": "The days already built follow the new date in the background: Daily attendance shows them in a minute or two."
     },
+    "lists": {
+      "showLeavers": "People who have left are listed in the roster, Daily attendance and the employee dropdowns. Off: each person is listed only for the dates they are employed.",
+      "showExempt": "People set to \"No salary, attendance or roster\" are listed in the roster, Daily attendance and the employee dropdowns. They still get no roster, attendance or payslip."
+    },
     "rowTitles": {
       "ExitLeaveBasis": "Exit leave basis",
       "AttendanceToleranceMinutes": "Attendance tolerance (minutes)",
@@ -4046,6 +4050,8 @@
       "LeaveCarryOverMaxDays": "Carry-over cap (days; blank = no cap)",
       "LeaveCarryOverExpiresOn": "Carried-over days expire on (MM-DD; blank = never)",
       "ShowPageHelp": "Show page help",
+      "ListsShowLeavers": "Show people who have left in lists",
+      "ListsShowExempt": "Show the owner in lists",
       "SmtpHost": "Mail server",
       "SmtpPort": "Port",
       "SmtpUser": "User name",

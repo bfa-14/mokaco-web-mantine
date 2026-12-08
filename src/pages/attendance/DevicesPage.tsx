@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
+import { peopleNow } from '../../hr/listPeople'
+import { useSettings } from '../../settings/useSettings'
+import { companyToday } from './dayProgress'
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
 import type { ColumnFiltersState, SortingState } from '@tanstack/react-table'
 import { ActionIcon, Button, Checkbox, Group, Loader, NumberInput, Pagination, Select, Switch, Table, TextInput } from '@mantine/core'
@@ -757,7 +760,7 @@ export default function DevicesPage() {
   const [enrollments, setEnrollments] = useState<EmployeeDevice[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
-  const [employees, setEmployees] = useState<EmployeeListItem[]>([])
+  const [allEmployees, setEmployees] = useState<EmployeeListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshingDevices, setRefreshingDevices] = useState(false)
   const [refreshingEnrollments, setRefreshingEnrollments] = useState(false)
@@ -792,6 +795,14 @@ export default function DevicesPage() {
     EMPTY_ENROLLMENT_FORM,
   )
   const [savingEnrollment, setSavingEnrollment] = useState(false)
+  /* Script 134: the enrolment picker offers the people still here today (unless the settings show leavers again). The
+     owner stays offered while set to "No salary, attendance or roster": a PIN enrolled for him lets his punches be
+     recognised and set aside instead of reading as unknown (script 124). The person chosen always stays. */
+  const { listRules } = useSettings()
+  const employees = useMemo(
+    () => peopleNow(allEmployees, listRules, companyToday(), { keep: [enrollmentForm.employeeId], keepExempt: true }),
+    [allEmployees, listRules, enrollmentForm.employeeId],
+  )
   const [enrollmentFormError, setEnrollmentFormError] = useState<string | null>(null)
 
   /** The confirm dialog currently on screen, if any — see ConfirmState. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Button, Select } from '@mantine/core'
@@ -11,6 +11,8 @@ import type { Branch, EmployeeListItem } from '../../types/hr'
 import type { LeaveBalanceHeader, LeaveBalanceRow } from '../../types/reports'
 import { ReportShell, ReportDocHead, ReportNoAccess } from './ReportShell'
 import { REPORT_VIEW, lastMonths, reportBranchName } from './reportShared'
+import { peopleIn } from '../../hr/listPeople'
+import { useSettings } from '../../settings/useSettings'
 
 /**
  * Accrued / carried over / used / remaining, per employee per leave type, as of a period.
@@ -38,7 +40,15 @@ export default function LeaveBalanceReportPage() {
   )
 
   const [branches, setBranches] = useState<Branch[]>([])
-  const [employees, setEmployees] = useState<EmployeeListItem[]>([])
+  const [allEmployees, setEmployees] = useState<EmployeeListItem[]>([])
+  /* Script 134: the picker offers the people employed between the 1st of January of the year and the end of the month
+     the balances are as of (a leaver of that year is still here: their payout), never somebody set to "No salary,
+     attendance or roster" - unless the settings show them again; a person already chosen stays. */
+  const { listRules } = useSettings()
+  const employees = useMemo(
+    () => peopleIn(allEmployees, listRules, `${asOf.slice(0, 4)}-01-01`, `${asOf.slice(0, 7)}-31`, { keep: [employeeId] }),
+    [allEmployees, listRules, asOf, employeeId],
+  )
   const [header, setHeader] = useState<LeaveBalanceHeader | null>(null)
   const [rows, setRows] = useState<LeaveBalanceRow[]>([])
   const [loading, setLoading] = useState(false)
