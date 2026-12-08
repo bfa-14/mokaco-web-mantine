@@ -13,6 +13,9 @@ import { branchManagerService } from '../../services/workflowService'
 import { employeesService } from '../../services/hrService'
 import type { EmployeeListItem } from '../../types/hr'
 import type { BranchWithManager } from '../../types/workflow'
+import { peopleNow } from '../../hr/listPeople'
+import { useSettings } from '../../settings/useSettings'
+import { companyToday } from '../attendance/dayProgress'
 
 /**
  * notify(msg, type, ms) → Mantine notifications, adapted once so every call site below
@@ -35,11 +38,19 @@ const columnHelper = createColumnHelper<BranchWithManager>()
  */
 export default function BranchManagersPage() {
   const [branches, setBranches] = useState<BranchWithManager[]>([])
-  const [employees, setEmployees] = useState<EmployeeListItem[]>([])
+  const [allEmployees, setEmployees] = useState<EmployeeListItem[]>([])
+  /* Script 134: the manager picker offers the people still here today (unless the settings show leavers again). The
+     owner stays offered even while set to "No salary, attendance or roster": he keeps a branch manager's post
+     (script 124). The branch's current manager always stays. */
+  const { listRules } = useSettings()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const [target, setTarget] = useState<BranchWithManager | null>(null)
+  const employees = useMemo(
+    () => peopleNow(allEmployees, listRules, companyToday(), { keep: [target?.managerEmployeeId], keepExempt: true }),
+    [allEmployees, listRules, target],
+  )
   const [managerId, setManagerId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
 

@@ -43,10 +43,21 @@ export interface SettingUpsertRequest {
  */
 export interface UiSettings {
   showPageHelp: boolean
+  /**
+   * Script 134 (ListsShowLeavers): the roster, Daily attendance and the employee dropdowns list people who have left
+   * again. Missing from an API before the script: read as false (left out).
+   */
+  listsShowLeavers?: boolean
+  /** Script 134 (ListsShowExempt): the same lists show people set to "No salary, attendance or roster" again. */
+  listsShowExempt?: boolean
 }
 
 /** The key the help toggle is stored under, so the Settings page and the provider cannot drift apart. */
 export const SHOW_PAGE_HELP_KEY = 'ShowPageHelp'
+
+/** Script 134: the two list settings (Settings > Preferences); saving either refreshes every page's lists at once. */
+export const LISTS_SHOW_LEAVERS_KEY = 'ListsShowLeavers'
+export const LISTS_SHOW_EXEMPT_KEY = 'ListsShowExempt'
 
 /**
  * The key that ARMS the system reset. Owned by the Danger zone and hidden from the ordinary

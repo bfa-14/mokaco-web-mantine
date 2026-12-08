@@ -38,6 +38,7 @@ import type {
   TipDistributionPayload,
 } from '../../types/workflow'
 import { balanceDaysText } from './newRequestShared'
+import { withoutExempt } from '../hr/exemptRules'
 import { candidateLabel, holdWaitsOnRequester, offerableDecisions, offersDelegate } from './decisionRules'
 import { isDecidedAMomentAgo } from './reversalRules'
 import { shortDate } from './workflowFormat'
@@ -273,7 +274,8 @@ export function DecidePopup({
   /** Whoever is not yet in the split — the only people "Add participant" may offer. */
   const addableStaff = useMemo(
     () =>
-      branchStaff.filter(
+      // Never somebody set to "No salary, attendance or roster" (script 124): no payslip would ever pay the share.
+      withoutExempt(branchStaff).filter(
         (e) => !e.terminationDate && !draftLines.some((l) => l.employeeId === e.employeeId),
       ),
     [branchStaff, draftLines],

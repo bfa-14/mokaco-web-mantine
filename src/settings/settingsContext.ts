@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { ListRules } from '../hr/listPeople'
 
 export interface SettingsContextValue {
   /**
@@ -13,6 +14,14 @@ export interface SettingsContextValue {
    * somebody who needed it is that they get somebody's pay wrong.
    */
   showPageHelp: boolean
+
+  /**
+   * Script 134: whether people who have left, and people set to "No salary, attendance or roster", are listed in the
+   * roster, Daily attendance and the employee dropdowns (src/hr/listPeople.ts). Both false - left out - until the
+   * settings say otherwise, and while the call fails: a list that is a little short is put right on the Settings page,
+   * a roster full of people who left is what was complained of.
+   */
+  listRules: ListRules
 
   /** Lets the Settings page apply the toggle immediately, instead of making the user reload. */
   refresh: () => Promise<void>

@@ -96,7 +96,8 @@ import {
 import type { CounterCell, EmployeeCounts, ShiftMove, StripWeek } from './rosterCounters'
 import { setupAfterStaffingSave, shiftInText } from './shiftCover'
 /* Script 124: somebody set to "No salary, attendance or roster" has no roster - never a row of the grid. */
-import { withoutExempt } from '../hr/exemptRules'
+import { peopleIn } from '../../hr/listPeople'
+import { useSettings } from '../../settings/useSettings'
 
 /**
  * The roster matrix. Employees down the side, days across the top, one month at a time.
@@ -372,6 +373,8 @@ function flashCell(target: HTMLElement) {
 
 export default function RosterPage() {
   const { hasPermission, user } = useAuth()
+  // Script 134: whether people who have left, or the owner, are listed again (Settings > Preferences).
+  const { listRules } = useSettings()
   // Rostering is an ATTENDANCE_MANAGE job. A viewer sees the month but no way to change it.
   const canManage = hasPermission(PERMISSIONS.manage)
   // Script 125: rebuild a past month's roster from attendance and approve it - the owner's action (Owner and Admin).
@@ -440,8 +443,6 @@ export default function RosterPage() {
      Everything below — the grid, the gaps banner, the pickers in the dialogs — reads these filtered lists.
      `assignments` covers the whole Monday–Sunday window; only the month's rows decide who is shown. */
   const employees = useMemo(() => {
-    if (branchFilter == null) return allEmployees
-    const branchName = branches.find((b) => b.branchId === branchFilter)?.name
     const { from, to } = periodRange(period)
     const rostered = new Set(
       assignments
@@ -451,8 +452,13 @@ export default function RosterPage() {
     for (const cell of draft.cells.values()) {
       if (cell.workDate >= from && cell.workDate <= to) rostered.add(cell.employeeId)
     }
-    return allEmployees.filter((e) => e.branch === branchName || rostered.has(e.employeeId))
-  }, [allEmployees, assignments, branches, branchFilter, period, draft.cells])
+    /* Script 134: only the people employed on a day of the month, never somebody exempt (unless the settings show them
+       again); anybody with a roster row or a planned day this month stays, so it can be seen and cleared. */
+    const listed = peopleIn(allEmployees, listRules, from, to, { keep: rostered })
+    if (branchFilter == null) return listed
+    const branchName = branches.find((b) => b.branchId === branchFilter)?.name
+    return listed.filter((e) => e.branch === branchName || rostered.has(e.employeeId))
+  }, [allEmployees, assignments, branches, branchFilter, period, draft.cells, listRules])
   /* QA3 (ROS-8): the server answers for the branch on screen, by the branch of the DAY; each gap says its branch. */
   const gaps = useMemo(
     () => gapsOfBranch(allGaps, branchFilter, new Set(employees.map((e) => e.employeeId))),
@@ -724,7 +730,7 @@ export default function RosterPage() {
           rosterService.get(span.from, span.to, undefined, branchFilter ?? undefined),
           rosterService.getGaps(from, to, branchFilter),
         ])
-      setEmployees(withoutExempt(employeeList))
+      setEmployees(employeeList)
       setShifts(shiftList)
       setAssignments(assignmentList)
       setGaps(gapList)
@@ -752,7 +758,7 @@ export default function RosterPage() {
             rosterService.getGaps(from, to, branchFilter),
           ])
         if (!cancelled) {
-          setEmployees(withoutExempt(employeeList))
+          setEmployees(employeeList)
           setShifts(shiftList)
           setAssignments(assignmentList)
           setGaps(gapList)

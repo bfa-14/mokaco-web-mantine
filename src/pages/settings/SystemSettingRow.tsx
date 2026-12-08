@@ -118,6 +118,11 @@ const KNOWN: Record<
   // A per-person choice about the reader's own screen. Its PLACEMENT is core.SETTING's to state —
   // the row's Section is 'Preferences' — and this entry now only supplies the friendlier title.
   [SHOW_PAGE_HELP_KEY]: {},
+  /* SCRIPT 134. Two company-wide choices about the lists (Section 'Preferences'): off, people who have left and the owner
+     are left out of the roster, Daily attendance and the employee dropdowns. A switch with a sentence: "Lists show
+     leavers" ticked says less than what it does. */
+  ListsShowLeavers: { switchLabel: 'settings.lists.showLeavers' },
+  ListsShowExempt: { switchLabel: 'settings.lists.showExempt' },
 
   /* THE MAIL SERVER. Titled by hand for the one thing a derived title cannot do: say "SMTP" and
      "URL" in capitals. The keys read Smtp*, so humanise() can only ever produce "Smtp host" —
